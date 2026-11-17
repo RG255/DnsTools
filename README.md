@@ -8,13 +8,14 @@ starting from the root servers and following the delegation chain to authoritati
 
 - Iterative DNS resolution (root -> TLD -> authoritative)
 - DNSSEC validation anchored to the IANA root trust anchor (DNSKEY, DS, RRSIG), including authenticated denial of existence (NSEC, NSEC3) and signature algorithms 5, 7, 8, 10, 13, 14 and 15
-- DNS over TLS (DoT) and DNS over HTTPS (DoH) transport
+- DNS over TLS (DoT) and DNS over HTTPS (DoH) transport (DoH endpoints that require HTTP/2, such as Quad9, need PowerShell 7+; on Windows PowerShell 5.1 use DoT for those)
 - Support for A, AAAA, MX, NS, TXT, CNAME, SRV, CAA, DNAME, NAPTR, PTR, SOA, SSHFP, TLSA, RP, IPSECKEY, OPENPGPKEY record types
 - DNSSEC trust anchor management
 
 ## Requirements
 
-- Windows PowerShell 5.1 or PowerShell 7+
+- Windows PowerShell 5.1 (Desktop edition) or PowerShell 7+ (Core edition). Both are tested on Windows; PowerShell 5.0 is not
+  tested and not supported, and Linux and macOS have not been tested.
 
 ## Installation
 

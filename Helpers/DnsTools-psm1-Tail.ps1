@@ -146,21 +146,21 @@ Function Publish-Variable
 				# hand-edit there is silently lost on the next regeneration.
 				New-Variable @Params -ErrorAction Stop -WhatIf:$false
 				Export-ModuleMember -Variable $Item -ErrorAction Stop
-				$var = Get-Variable -Name VInfoOn -Scope Local -ErrorAction SilentlyContinue
-				if ($var -and $var.Value -is [bool] -and $var.Value)
+				# VInfoOn does not exist yet while the first variables are created, so look it up by name (strict-mode safe)
+				# through the normal scope chain.
+				$InfoOn = Get-Variable -Name VInfoOn -ValueOnly -ErrorAction SilentlyContinue
+				If ($InfoOn -eq $true)
 				{
-					{
-						$Msg = 'Variable:[{0}] created Value: [{1}]' -f $Item, $Params.Value
-						Write-Information -MessageData $Msg -InformationAction Continue
-					}
+					$Msg = 'Variable:[{0}] created Value: [{1}]' -f $Item, $Params.Value
+					Write-Information -MessageData $Msg -InformationAction Continue
 				}
 			}
 		}
 	}
 	Catch
 	{
-		$Msg = 'Variable:[{0}] Failed to create Value: [{1}]' -f $Item, $Params.Value
-		Write-Information -MessageData $Msg -InformationAction Continue
+		# A variable that cannot be created must stop the import, not leave the module half-loaded.
+		throw ('Module [{0}]: variable [{1}] could not be created or exported: {2}' -f $ModuleName, $Item, $_.Exception.Message)
 	}
 }
 
@@ -243,7 +243,7 @@ try
 
 			foreach ($Item in $WinFunctions)
 			{
-				If ($FInfoOn)
+				If ($FWInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue
@@ -270,7 +270,7 @@ try
 
 			foreach ($Item in $LinFunctions)
 			{
-				If ($FInfoOn)
+				If ($FLInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue
@@ -297,7 +297,7 @@ try
 
 			foreach ($Item in $MacFunctions)
 			{
-				If ($FInfoOn)
+				If ($FMInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue

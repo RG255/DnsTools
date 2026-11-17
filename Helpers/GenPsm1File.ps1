@@ -61,7 +61,7 @@ $TailFile = "$PSScriptRoot\DnsTools-psm1-Tail.ps1"
 $Utf8 = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
 $Lines = New-Object -TypeName System.Collections.Generic.List[string]
 
-$Lines.Add('#requires -Version 5.0')
+$Lines.Add('#requires -Version 5.1')
 $Lines.Add('')
 $Lines.Add('Set-StrictMode -Version Latest')
 $Lines.Add('')

@@ -2,6 +2,39 @@
 
 ## v0.8
 
+### Fixed (2026-11-12, module loader)
+- A variable that cannot be created at import now stops the import with a clear error (naming the module, the variable and the reason) instead of leaving the module half-loaded.
+- The optional per-variable info message at import now prints when enabled (it was unreachable).
+- The Windows, Linux and macOS function-loading loops each test their own information flag (`FWInfoOn`, `FLInfoOn`, `FMInfoOn`); all three used the common-function flag before. All flags default to off, so normal output is unchanged.
+
+### Changed (2026-11-11, root hints update)
+- `Update-DnsRootHintsFile` no longer stages any files. It now runs the new `Helpers\Update-RootHintsBaseline.ps1` from the deployed module folder with one elevation (UAC) and a short fixed command; that script downloads `named.root` over HTTPS itself, checks every name and address, and writes the baseline only if everything passes. The command is only run when the module folder and the script can be changed by administrators alone; a copy in a folder that standard users can write to (for example a source tree) is not elevated, and the command says so. `-Refresh` is still accepted and changes nothing, because the script always downloads a fresh list.
+
+### Fixed (2026-11-08, shared utilities)
+- Catch-audit log: errors raised from string-compiled code (no script name) are no longer silently dropped; the triage no longer deletes entries that arrive while it is prompting; clearing the log twice in one second no longer overwrites the first archive.
+- `Invoke-FileManagement` (log retention): the keep-N rule no longer keeps one too many and now picks the oldest by date, and the size rule can no longer loop forever on a locked old file.
+
+### Fixed (2026-11-08)
+- DoH over HTTP/2: on PowerShell 7+ the DoH client now requests HTTP/2 with fallback to HTTP/1.1 (`HttpRequestMessage` Version 2.0, policy
+  RequestVersionOrLower), so Quad9 (`https://dns.quad9.net/dns-query`, HTTP/2 only) works; Cloudflare and Google are unchanged. Windows
+  PowerShell 5.1 is HTTP/1.1 only: an HTTP 505 now gives "this DoH endpoint requires HTTP/2, which needs PowerShell 7 or higher; use DoT
+  (-DoT) or run under pwsh". Why: Quad9 answered 505 to every HTTP/1.1 request, so DoH to it never worked in 0.8.
+- Root DNSKEY fetch on hosts without working IPv6: `Get-DnssecRootTrust` picked 6 random root servers from 13 IPv4 + 13 IPv6 addresses,
+  so on an IPv4-only host about 1 validation in 130 had only IPv6 candidates and reported `Indeterminate`. It now tries servers of the
+  address family the host can use first (`Get-HostIpFamily`: an up interface with a non-link-local, non-unique-local address), then a
+  second group (other family first). Still fail-closed: the DNSKEY RRset is verified against the trust anchors whichever server answers,
+  and if every server fails the result stays `Indeterminate`, never `Secure`.
+- The generated `DnsTools.psm1` now starts with `#requires -Version 5.1` (was 5.0), matching the manifest.
+
+### Changed (2026-11-08, manifest and docs only)
+- The manifest now declares `PowerShellVersion = '5.1'` (was `'5.0'`, which could not be tested) and `CompatiblePSEditions = @('Desktop', 'Core')`,
+  matching what the README always said and what is tested (Windows PowerShell 5.1 and PowerShell 7). Linux/macOS remain untested.
+- UserManual: Quad9's DoH endpoint was documented as unusable (superseded by the DoH over HTTP/2 fix above).
+
+### Added (2026-11-08)
+- Catch-audit spill file: entries a non-elevated session cannot persist are saved to `C:\ProgramData\CatchAudit\Spill` and imported by an elevated reader or deploy (Origin=Spill).
+- 2026-11-08: Fixed: `Protect-MyFunctionTraceFolder -Check` wrongly reported the function-trace folder as locked down when Users had an inheritable allow (or any allow wider than list + add a file); it now reports it as NOT locked down. Applying it was never affected.
+
 ### Changed (2026-11-03, vendored utilities only - no DnsTools code change)
 - Re-vendored the shared catch-audit functions (`Write-MyCatchAudit`, `Get-MyCatchAuditLog`, `Show-MyCatchAuditSummary`) from the
   shared master. The queue of catch-audit entries that could not be persisted stays capped at 500 but now counts the overflow and warns

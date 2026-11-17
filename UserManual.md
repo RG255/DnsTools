@@ -6,6 +6,9 @@ DnsTools is a PowerShell module for performing iterative DNS resolution and DNSS
 
 ## Installation
 
+Requires Windows PowerShell 5.1 or PowerShell 7+ (the manifest declares `PowerShellVersion = '5.1'` and both the Desktop and
+Core editions). Both hosts are tested on Windows; PowerShell 5.0 is not supported, and Linux and macOS have not been tested.
+
 The module lives in a folder named after its version, inside a module folder on your
 `$env:PSModulePath` (see the README for install commands), for example:
 ```
@@ -90,14 +93,21 @@ module offers to persist it:
 - In an interactive console you get a 5-second `Y`-to-save prompt (Enter / any other key / timeout = skip).
 - Elsewhere (VS Code console, scheduled tasks, redirected input) you get a one-line notice instead.
 
-Saving writes the verified set over the admin-only baseline, so it elevates once (UAC). **Declining or
-skipping is never an error** - the session simply keeps using the verified set it already loaded. To persist
-on demand at any time:
+Saving updates the admin-only baseline, so it elevates once (UAC). The elevated step is a script shipped in
+the module folder (`Helpers\Update-RootHintsBaseline.ps1`): it downloads `named.root` over HTTPS itself,
+checks every name and address, and writes the baseline only if all checks pass. **Declining or skipping is
+never an error** - the session simply keeps using the root hints it already loaded. To update on demand at
+any time:
 
 ```powershell
-Update-DnsRootHintsFile            # save the verified set captured this session (one UAC)
-Update-DnsRootHintsFile -Refresh   # re-fetch named.root first, then save
+Update-DnsRootHintsFile            # download, check and save the current root list (one UAC)
 ```
+
+This only works from a deployed copy of the module (under Program Files), because the elevated script must
+be changeable by administrators alone. If the module is loaded from a folder that standard users can write
+to, the command explains this and changes nothing; deploy the module (its pre-deploy step refreshes the
+baseline) and run the command from the deployed copy. `-Refresh` is still accepted but has no effect, since
+the script always downloads a fresh list.
 
 The change-detection compares only the root names and IP addresses; the cache timestamp is ignored, so an
 unchanged root list never triggers a save prompt.
@@ -232,9 +242,15 @@ Resolve-DnsIterative -Name cloudflare.com -Type A -DoH "https://dns.google/dns-q
 # Using Cloudflare's DoH endpoint
 Resolve-DnsIterative -Name google.com -Type MX -DoH "https://1.1.1.1/dns-query"
 
-# Using Quad9's DoH endpoint
-Resolve-DnsIterative -Name example.com -Type A -DoH "https://dns.quad9.net/dns-query"
+# Quad9's DoH endpoint (needs PowerShell 7 or higher, see the note below)
+Resolve-DnsIterative -Name cloudflare.com -Type A -DoH "https://dns.quad9.net/dns-query"
 ```
+
+> **Quad9 over DoH needs PowerShell 7+:** Quad9 answers only HTTP/2. On PowerShell 7 and higher the module asks for HTTP/2
+> (and falls back to HTTP/1.1 for servers that do not offer it), so Quad9 DoH works. Windows PowerShell 5.1 can only speak
+> HTTP/1.1; there the query ends with `Status = BailOut` / `Transport error: DoH query failed: this DoH endpoint requires
+> HTTP/2, which needs PowerShell 7 or higher; use DoT (-DoT) or run under pwsh`. On 5.1 use Quad9 over DoT
+> (`-DoT "dns.quad9.net"`), or Cloudflare/Google for DoH.
 
 #### Combining with Other Options
 ```powershell
@@ -254,7 +270,7 @@ Resolve-DnsIterative -Name example.com -Type A -DoT "dns.google" -Trace
 |----------|------------|--------------|
 | Cloudflare | `1.1.1.1` or `1.0.0.1` | `https://1.1.1.1/dns-query` |
 | Google | `dns.google` or `8.8.8.8` | `https://dns.google/dns-query` |
-| Quad9 | `dns.quad9.net` or `9.9.9.9` | `https://dns.quad9.net/dns-query` |
+| Quad9 | `dns.quad9.net` or `9.9.9.9` | `https://dns.quad9.net/dns-query` (PowerShell 7+ only: HTTP/2 required) |
 
 ## Output Format
 
@@ -425,7 +441,8 @@ If using `-DoT` or `-DoH` fails with "Transport error":
 - **Connection refused**: The server may not support DoT/DoH or the port is blocked
 - **SSL/TLS error**: Certificate validation issues (DoT). The server's certificate must chain to a trusted root and match the name
   or IP address you gave; there is no option to skip the check. Connect, read and write time out after 5 seconds
-- **HTTP error**: Invalid endpoint URL or server error (DoH)
+- **HTTP error**: Invalid endpoint URL or server error (DoH). "requires HTTP/2" on Windows PowerShell 5.1 means the endpoint
+  (for example Quad9) only speaks HTTP/2: run under PowerShell 7+ or use DoT
 - Verify the server address/URL is correct
 - Ensure network connectivity to the DoT port (853) or HTTPS port (443)
 
@@ -455,6 +472,8 @@ Enable-MyCatchAudit                 # also echo caught errors live (they are alw
 Get-MyCatchAuditLog                 # list the recorded caught errors
 Show-MyCatchAuditSummary            # grouped summary
 ```
+
+Caught errors a non-elevated session cannot save are kept in a spill folder under `%ProgramData%\CatchAudit` and imported by an elevated `Get-MyCatchAuditLog` or a module deploy.
 
 The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help <command> -Full` for the options.
 

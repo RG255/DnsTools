@@ -332,6 +332,9 @@ $script:FunctionExportTable = @{
 	# Module-init helper: offers to persist verified root hints when they differ from the baseline.
 	# Auto-invoked once at import; NOT public (exporting it would let users re-trigger the elevating offer).
 
+	'Test-AdminOnlyPath' = $false
+	# Internal: true only when administrators alone can change a file (checked before it is run elevated).
+
 
 	# -------------------------------------------------------------------------
 	# INTERNAL DNSSEC FUNCTIONS - NOT EXPORTED
@@ -397,6 +400,15 @@ $script:FunctionExportTable = @{
 
 	'Test-DnsReplyMatch' = $false
 	# 0.8: reply answers this query: ID, QR, question (internal).
+
+	'Get-HostIpFamily' = $false
+	# 0.8: which IP families this host can use (internal).
+
+	'Select-DnssecRootServer' = $false
+	# 0.8: usable-family-first root server order for the root DNSKEY fetch (internal).
+
+	'Get-DnsDohHttpFailureMessage' = $false
+	# 0.8: user-facing text for a failed DoH HTTP status (internal).
 
 	'Test-DnssecAnchorSignerChain' = $false
 	# 0.8: the IANA anchor-signing certificate chains to the pinned ICANN root with no chain errors (internal).

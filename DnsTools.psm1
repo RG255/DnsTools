@@ -1,4 +1,4 @@
-﻿#requires -Version 5.0
+﻿#requires -Version 5.1
 
 Set-StrictMode -Version Latest
 
@@ -1689,10 +1689,8 @@ class DnsDohClient {
 	[string] $Endpoint
 	[int]    $TimeoutSeconds = 10
 
-	# One HttpClient for the whole session: creating and disposing one per query meant a fresh TCP + TLS handshake every time
-	# (and sockets left in TIME_WAIT) - a DNSSEC chain walk issues dozens of queries. It is [object], not
-	# [System.Net.Http.HttpClient], because a type that Windows PowerShell 5.1 has not loaded yet cannot appear in a class
-	# definition.
+	# One HttpClient shared by all queries (a chain walk issues dozens; per-query clients cost a TCP + TLS handshake each).
+	# Must stay [object]: 5.1 cannot resolve [System.Net.Http.HttpClient] at class parse time.
 	static [object] $SharedClient = $null
 
 	DnsDohClient([string]$endpoint)
@@ -1702,6 +1700,7 @@ class DnsDohClient {
 	{
 		$queryBytes = $packet.ToArray()
 		$content = $null
+		$request = $null
 		$response = $null
 
 		try {
@@ -1711,7 +1710,7 @@ class DnsDohClient {
 
 			if ($null -eq [DnsDohClient]::SharedClient)
 			{
-				# Windows PowerShell 5.1 does not load System.Net.Http by default (PowerShell 7 does); without this every -DoH query failed there.
+				# 5.1 does not load System.Net.Http by default (7 does).
 				Add-Type -AssemblyName System.Net.Http
 				$client = New-Object -TypeName System.Net.Http.HttpClient
 				$client.Timeout = [TimeSpan]::FromSeconds($this.TimeoutSeconds)
@@ -1723,9 +1722,22 @@ class DnsDohClient {
 			$content = New-Object -TypeName System.Net.Http.ByteArrayContent -ArgumentList (,$queryBytes)
 			$content.Headers.ContentType = 'application/dns-message'
 
-			$response = ([DnsDohClient]::SharedClient).PostAsync($this.Endpoint, $content).Result
+			# PowerShell 7 (.NET Core) can speak HTTP/2, which some resolvers (Quad9) require: ask for 2.0 but allow falling back to
+			# 1.1 so HTTP/1.1-only endpoints still work. 5.1 (.NET Framework) is HTTP/1.1 only and has no version policy property.
+			$isCore = ($global:PSVersionTable.PSEdition -eq 'Core')
+			$method = New-Object -TypeName System.Net.Http.HttpMethod -ArgumentList 'POST'
+			$request = New-Object -TypeName System.Net.Http.HttpRequestMessage -ArgumentList $method, $this.Endpoint
+			$request.Content = $content
+			if ($isCore)
+			{
+				$request.Version = [Version]'2.0'
+				# HttpVersionPolicy.RequestVersionOrLower, as an integer: the enum type does not exist on 5.1.
+				$request.VersionPolicy = 0
+			}
+
+			$response = ([DnsDohClient]::SharedClient).SendAsync($request).Result
 			if (-not $response.IsSuccessStatusCode)
-			{throw "HTTP $($response.StatusCode)"}
+			{throw (Get-DnsDohHttpFailureMessage -StatusCode ([string]$response.StatusCode) -IsCore $isCore)}
 
 			$respBytes = $response.Content.ReadAsByteArrayAsync().Result
 			# Same acceptance rule as the UDP and TCP paths: matching ID, QR set, and the question we asked.
@@ -1739,6 +1751,8 @@ class DnsDohClient {
 		finally {
 			if ($null -ne $response)
 			{$response.Dispose()}
+			if ($null -ne $request)
+			{$request.Dispose()}
 			if ($null -ne $content)
 			{$content.Dispose()}
 		}
@@ -1893,21 +1907,21 @@ Function Publish-Variable
 				# hand-edit there is silently lost on the next regeneration.
 				New-Variable @Params -ErrorAction Stop -WhatIf:$false
 				Export-ModuleMember -Variable $Item -ErrorAction Stop
-				$var = Get-Variable -Name VInfoOn -Scope Local -ErrorAction SilentlyContinue
-				if ($var -and $var.Value -is [bool] -and $var.Value)
+				# VInfoOn does not exist yet while the first variables are created, so look it up by name (strict-mode safe)
+				# through the normal scope chain.
+				$InfoOn = Get-Variable -Name VInfoOn -ValueOnly -ErrorAction SilentlyContinue
+				If ($InfoOn -eq $true)
 				{
-					{
-						$Msg = 'Variable:[{0}] created Value: [{1}]' -f $Item, $Params.Value
-						Write-Information -MessageData $Msg -InformationAction Continue
-					}
+					$Msg = 'Variable:[{0}] created Value: [{1}]' -f $Item, $Params.Value
+					Write-Information -MessageData $Msg -InformationAction Continue
 				}
 			}
 		}
 	}
 	Catch
 	{
-		$Msg = 'Variable:[{0}] Failed to create Value: [{1}]' -f $Item, $Params.Value
-		Write-Information -MessageData $Msg -InformationAction Continue
+		# A variable that cannot be created must stop the import, not leave the module half-loaded.
+		throw ('Module [{0}]: variable [{1}] could not be created or exported: {2}' -f $ModuleName, $Item, $_.Exception.Message)
 	}
 }
 
@@ -1990,7 +2004,7 @@ try
 
 			foreach ($Item in $WinFunctions)
 			{
-				If ($FInfoOn)
+				If ($FWInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue
@@ -2017,7 +2031,7 @@ try
 
 			foreach ($Item in $LinFunctions)
 			{
-				If ($FInfoOn)
+				If ($FLInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue
@@ -2044,7 +2058,7 @@ try
 
 			foreach ($Item in $MacFunctions)
 			{
-				If ($FInfoOn)
+				If ($FMInfoOn)
 				{
 					$Msg = 'Processing Function:[{0}]' -f $Item.FullName
 					Write-Information -MessageData $Msg -InformationAction Continue

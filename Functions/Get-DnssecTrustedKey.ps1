@@ -103,7 +103,7 @@ function Get-DnssecRootTrust
 		{return New-DnssecTrustResult 'Indeterminate' 'No root trust anchor is configured' @() @()}
 
 		$resp = $null
-		foreach ($server in @($RootServers | Sort-Object -Property { Get-Random } | Select-Object -First 6))
+		foreach ($server in @(Select-DnssecRootServer -RootServers $RootServers))
 		{
 			try
 			{
