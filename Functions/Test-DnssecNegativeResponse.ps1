@@ -54,7 +54,7 @@
 		[Parameter(Mandatory)]
 		[int]$QueryType,
 
-		[string[]]$RootServers = $script:RootServerAddresses,
+		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
 		[hashtable]$Cache = @{}
 	)
@@ -160,7 +160,7 @@
 
 			# Closest encloser: the longest ancestor of the query name that is also an ancestor of the covering record's owner or next name.
 			$ce = $zone
-			$labels = @($qname.Split('.'))
+			$labels = @([DnsBinaryWriter]::SplitName($qname))
 			for ($i = 1; $i -lt $labels.Count; $i++)
 			{
 				$candidate = ($labels[$i..($labels.Count - 1)] -join '.')
@@ -200,8 +200,8 @@
 		}
 		if ($alg -ne 1)
 		{return & $mk 'Indeterminate' $kind "NSEC3 hash algorithm $alg is not supported"}
-		if ($iter -gt 2500)
-		{return & $mk 'Indeterminate' $kind "NSEC3 iterations $iter exceed the 2500 limit"}
+		if (-not (Test-DnssecNsec3IterationLimit -Iterations $iter))
+		{return & $mk 'Indeterminate' $kind "NSEC3 iterations $iter exceed the $([int]$script:DnssecMaxNsec3Iterations) limit"}
 
 		$hashHex = {
 			param([string]$Name)
@@ -236,7 +236,7 @@
 		}
 
 		# NXDOMAIN: closest encloser proof (RFC 5155 section 8.4)
-		$labels = @($qname.Split('.'))
+		$labels = @([DnsBinaryWriter]::SplitName($qname))
 		$ceName = $null
 		$ceIndex = -1
 		for ($i = 1; $i -lt $labels.Count; $i++)

@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 3589BC2CC36760D9129D89FFD45F27AF561039C03DEB1E93914BE68A21AEAAC3] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 0D8B0CB00BAEE50E5561DDC9386561D1C2F85AEC44FA0BE9E22F952B03F5D226] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyCatchAuditSpill
 {
 	<#
@@ -41,6 +41,10 @@ Function Write-MyCatchAuditSpill
 		$MaxBytes = 1000000
 		$MaxLineChars = 16000
 		$MessageCap = 4000
+
+		# Strict-mode safe: create the counters read below (as $null) when they were never set.
+		ForEach ($GlobalName in @('MyCatchAuditSpillDropped', 'MyCatchAuditSpillLines', 'MyCatchAuditSpillBytes'))
+		{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 
 		$Line = $JsonLine
 		If ($Line.Length -gt ($MaxLineChars - 1000))

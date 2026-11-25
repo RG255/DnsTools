@@ -31,7 +31,7 @@
 		$Type = 'A',
 
 		[Parameter(DontShow)]
-		[string[]]$RootServers = $script:RootServerAddresses
+		[string[]]$RootServers = (Get-DnsRootServerAddress)
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -123,7 +123,7 @@
 
 	# Step 2: Build zone path
 	$fqdn = $Name.TrimEnd('.').ToLower()
-	$labels = $fqdn.Split('.')
+	$labels = [DnsBinaryWriter]::SplitName($fqdn)
 	$zones = @('.')
 	for ($i = $labels.Count - 1; $i -ge 0; $i--) {
 		$zoneName = ($labels[$i..($labels.Count - 1)] -join '.') + '.'

@@ -32,16 +32,16 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
-	$labelsA = @($A.Trim().TrimEnd('.').ToLower().Split('.') | Where-Object -FilterScript { $_ -ne '' })
-	$labelsB = @($B.Trim().TrimEnd('.').ToLower().Split('.') | Where-Object -FilterScript { $_ -ne '' })
+	$labelsA = @([DnsBinaryWriter]::SplitName($A.Trim()) | Where-Object -FilterScript { $_ -ne '' })
+	$labelsB = @([DnsBinaryWriter]::SplitName($B.Trim()) | Where-Object -FilterScript { $_ -ne '' })
 	[array]::Reverse($labelsA)
 	[array]::Reverse($labelsB)
 
 	$shared = [Math]::Min($labelsA.Count, $labelsB.Count)
 	for ($i = 0; $i -lt $shared; $i++)
 	{
-		$bytesA = [System.Text.Encoding]::ASCII.GetBytes($labelsA[$i])
-		$bytesB = [System.Text.Encoding]::ASCII.GetBytes($labelsB[$i])
+		$bytesA = [DnsBinaryWriter]::LabelBytes([string]$labelsA[$i])
+		$bytesB = [DnsBinaryWriter]::LabelBytes([string]$labelsB[$i])
 		$common = [Math]::Min($bytesA.Length, $bytesB.Length)
 		for ($j = 0; $j -lt $common; $j++)
 		{

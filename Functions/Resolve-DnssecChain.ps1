@@ -34,7 +34,7 @@
 		$type = 'A',
 
 		[Parameter(DontShow)]
-		[string[]]$RootServers = $script:RootServerAddresses,
+		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
 		[switch]$Trace
 	)

@@ -389,6 +389,42 @@ $script:FunctionExportTable = @{
 	'Test-DnssecAlgorithmSupported' = $false
 	# 0.8: supported signature algorithms / DS digest types (internal).
 
+	'Get-MyTrustedSid' = $false
+	'Expand-MyFileRight' = $false
+	'Get-MyAclPolicy' = $false
+	'Get-MyAclFinding' = $false
+	'Get-MyPathAclFinding' = $false
+	'Test-MyAdminOnlyPath' = $false
+	'Request-MyCatchAuditSpillImport' = $false
+	'Test-MyCatchAuditInteractive' = $false
+	'Invoke-MyElevatedScript' = $false
+	'Format-EscapedLiteral' = $false
+	# Vendored shared admin-only path / ACL checks (FunctionsWindows\vendored, internal); Test-AdminOnlyPath is the thin adapter.
+
+	'Get-DnsRootServerAddress' = $false
+	# Root server addresses, loaded on first use so that import makes no network request (internal).
+
+	'Get-DnssecRsaKeyBit' = $false
+	# Modulus size in bits of an RSA DNSKEY public key (internal).
+
+	'Test-DnssecNsec3IterationLimit' = $false
+	# The one shared NSEC3 iteration ceiling (internal).
+
+	'Test-DnssecTrustAnchorWindow' = $false
+	# Whether a trust anchor's validFrom / validUntil window includes now (internal).
+
+	'New-DnsTlsCertificateCheck' = $false
+	# Certificate and revocation check object used by the DoT and DoH clients (internal).
+
+	'Get-DnsTlsProtocolSet' = $false
+	# TLS protocol versions the DoT and DoH clients may use: 1.2, and 1.3 where the platform has it (internal).
+
+	'Resolve-DnsClientError' = $false
+	# Real error text of an exception that was wrapped by a Task (internal).
+
+	'Write-DnsTlsDetail' = $false
+	# Verbose line with the TLS server certificate issuer, and the revocation-unknown warning (internal).
+
 	'Test-DnssecNsecSpan' = $false
 	# 0.8: NSEC span covers a name (internal).
 
@@ -1292,17 +1328,41 @@ $MyVars = @{
 		# -------------------------------------------------------------------------
 		# INITIALIZE ROOT HINTS
 		# -------------------------------------------------------------------------
-		# Root hints are loaded earlier into RootServerAddresses via:
-		#   Helpers\Get-RootHints.ps1
+		# Import makes no network request: RootServerAddresses starts empty and is filled on first use by
+		# Get-DnsRootServerAddress (which runs Helpers\Get-RootHints.ps1: live fetch, else the shipped baseline).
 		#
 		# They are used by:
 		#   - Resolve-DnsIterative
 		#   - Resolve-Dnssec
 		#
-		# Users may override root hints by modifying RootServerAddresses.Value.
+		# Users may override root hints by setting RootServerAddresses before the first query.
 		# -------------------------------------------------------------------------
 		RootServerAddresses = @{
-			Value  = ( (. (Join-Path -Path $ModuleScriptRoot -ChildPath 'Helpers\Get-RootHints.ps1')).RootServerAddresses )
+			Value  = $null
+			Scope  = $VSScript
+			Option = $VONone
+		}
+		# -------------------------------------------------------------------------
+		# DNSSEC POLICY SETTINGS (module-level variables; raise or lower after import)
+		# -------------------------------------------------------------------------
+		# DnssecMinRsaBits          smallest RSA modulus (bits) accepted when verifying a signature; a smaller key makes the
+		#                           signer unusable (the result is Insecure, never Secure). 1024 because many real zones
+		#                           (including some TLD zone-signing keys) still use it; set 2048 for a stricter policy.
+		# DnssecClockSkewSeconds    seconds of clock difference tolerated on both ends of an RRSIG validity window.
+		# DnssecMaxNsec3Iterations  largest NSEC3 iteration count that is hashed; a higher count is not computed (RFC 9276).
+		# -------------------------------------------------------------------------
+		DnssecMinRsaBits = @{
+			Value  = 1024
+			Scope  = $VSScript
+			Option = $VONone
+		}
+		DnssecClockSkewSeconds = @{
+			Value  = 30
+			Scope  = $VSScript
+			Option = $VONone
+		}
+		DnssecMaxNsec3Iterations = @{
+			Value  = 2500
 			Scope  = $VSScript
 			Option = $VONone
 		}

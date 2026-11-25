@@ -109,7 +109,101 @@ function Get-RootHintsBaselineTarget
 	return $targets.ToArray()
 }
 
-# Throws unless the path is a Helpers\RootHints-Cache.xml whose folder and file (when it exists) are not reparse points.
+# The reparse tag of a file or folder (0 = not a reparse point), or $null when it cannot be read. FindFirstFile reports
+# the tag the same way on 5.1 and 7.
+function Get-RootHintsReparseTag
+{
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$LiteralPath
+	)
+
+	try
+	{
+		if (-not ('RootHintsNative.ReparseTag' -as [type]))
+		{
+			Add-Type -Namespace RootHintsNative -Name ReparseTag -ErrorAction Stop -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct FileTimeValue { public uint Low; public uint High; }
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+public struct FindData
+{
+	public uint Attributes;
+	public FileTimeValue Created;
+	public FileTimeValue Accessed;
+	public FileTimeValue Written;
+	public uint SizeHigh;
+	public uint SizeLow;
+	public uint Reserved0;
+	public uint Reserved1;
+	[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string FileName;
+	[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string AlternateName;
+}
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+static extern IntPtr FindFirstFileW(string fileName, out FindData data);
+[DllImport("kernel32.dll", SetLastError = true)]
+static extern bool FindClose(IntPtr handle);
+// -1 = could not be read, 0 = not a reparse point, otherwise the reparse tag.
+public static long GetTag(string path)
+{
+	FindData data;
+	IntPtr handle = FindFirstFileW(path, out data);
+	if (handle == new IntPtr(-1)) { return -1; }
+	FindClose(handle);
+	if ((data.Attributes & 0x400) == 0) { return 0; }
+	return (long)data.Reserved0;
+}
+'@
+		}
+		$tag = [RootHintsNative.ReparseTag]::GetTag($LiteralPath)
+		if ($tag -lt 0)
+		{return $null}
+		return [Int64]$tag
+	}
+	catch
+	{return $null}
+}
+
+# True when a reparse tag must be treated as a link. Fails safe: only tag 0 and the cloud-files tags are plain files;
+# an unreadable tag ($null) and any unrecognised tag count as a link.
+function Test-RootHintsLinkTag
+{
+	[CmdletBinding()]
+	[OutputType([bool])]
+	param(
+		[AllowNull()]
+		$Tag
+	)
+
+	if ($null -eq $Tag)
+	{return $true}
+	$value = [Int64]$Tag
+	if ($value -eq 0)
+	{return $false}
+	# 0x9000X01A = IO_REPARSE_TAG_CLOUD and _CLOUD_1 .. _CLOUD_F (OneDrive Files On-Demand is 0x9000601A): a placeholder, not a link.
+	if (($value -band 4294905855) -eq 2415919130)
+	{return $false}
+	# Everything else, including 0xA000000C symlink, 0xA0000003 junction and 0x8000001B app-exec link, is a link.
+	return $true
+}
+
+# True when the item is a link (symlink, junction or any unrecognised reparse point). A reparse point that is only a cloud placeholder is not.
+function Test-RootHintsLink
+{
+	[CmdletBinding()]
+	[OutputType([bool])]
+	param(
+		[Parameter(Mandatory)]
+		[System.IO.FileSystemInfo]$Item
+	)
+
+	if (-not ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint))
+	{return $false}
+	return (Test-RootHintsLinkTag -Tag (Get-RootHintsReparseTag -LiteralPath $Item.FullName))
+}
+
+# Throws unless the path is a Helpers\RootHints-Cache.xml whose folder and file (when it exists) are not links.
 function Assert-RootHintsBaselineTarget
 {
 	[CmdletBinding()]
@@ -122,9 +216,9 @@ function Assert-RootHintsBaselineTarget
 	{throw ('target is not a root-hints baseline path: [{0}]' -f $Path)}
 
 	$dir = Get-Item -LiteralPath ([System.IO.Path]::GetDirectoryName($Path)) -Force
-	if (-not $dir.PSIsContainer -or ($dir.Attributes -band [System.IO.FileAttributes]::ReparsePoint))
+	if (-not $dir.PSIsContainer -or (Test-RootHintsLink -Item $dir))
 	{throw ('target folder is not a plain folder: [{0}]' -f $dir.FullName)}
-	if ((Test-Path -LiteralPath $Path) -and ((Get-Item -LiteralPath $Path -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint))
+	if ((Test-Path -LiteralPath $Path) -and (Test-RootHintsLink -Item (Get-Item -LiteralPath $Path -Force)))
 	{throw ('target file is a link: [{0}]' -f $Path)}
 }
 

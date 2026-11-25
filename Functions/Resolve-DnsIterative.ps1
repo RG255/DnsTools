@@ -100,7 +100,7 @@
 		[Parameter(ParameterSetName = 'NameSet')]
 		$Type,
 
-		[string[]]$RootServers = $script:RootServerAddresses,
+		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
 		[switch]$Trace,
 
@@ -123,7 +123,15 @@
 		[string]$DoT,
 
 		[Parameter()]
-		[string]$DoH
+		[string]$DoH,
+
+		# DoH only: seconds each request may take (applied per request).
+		[ValidateRange(1, 300)]
+		[int]$DoHTimeoutSeconds = 10,
+
+		# DoT / DoH: fail the connection when the server certificate's revocation status cannot be determined
+		# (a certificate that is revoked always fails).
+		[switch]$RequireRevocationStatus
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -242,6 +250,10 @@
 		# Pass transport parameters if specified
 		if ($DoT) { $commonParams['DoT'] = $DoT }
 		if ($DoH) { $commonParams['DoH'] = $DoH }
+		if ($DoT -or $DoH) {
+			$commonParams['DoHTimeoutSeconds'] = $DoHTimeoutSeconds
+			$commonParams['RequireRevocationStatus'] = $RequireRevocationStatus
+		}
 
 		$resultA = Resolve-DnsIterative @commonParams -Type 'A'
 		$resultAAAA = Resolve-DnsIterative @commonParams -Type 'AAAA'
@@ -464,6 +476,7 @@
 	if ($DoT -or $DoH) {
 		Write-Verbose -Message "Using encrypted transport - delegating iteration to resolver"
 
+		$tlsInfo = $null
 		try {
 			# New-DnsQueryPacket/ConvertFrom-DnsWireBuffer moved inside this try 2026-09-15 (found
 			# unguarded during the try/catch coverage audit) - a malformed packet here is the same kind
@@ -474,7 +487,10 @@
 
 			if ($DoH) {
 				$client = [DnsDohClient]::new($DoH)
-				$resp = $client.Query($queryPacket)
+				$client.TimeoutSeconds = $DoHTimeoutSeconds
+				$client.RequireRevocationStatus = [bool]$RequireRevocationStatus
+				try { $resp = $client.Query($queryPacket) }
+				finally { $tlsInfo = $client.TlsInfo }
 				$serverInfo = $DoH
 			} else {
 				# Parse DoT server:port
@@ -492,15 +508,19 @@
 					$dotPort = [int]$Matches[2]
 				}
 				$client = [DnsDotClient]::new($dotHost, $dotPort)
-				$resp = $client.Query($queryPacket)
+				$client.RequireRevocationStatus = [bool]$RequireRevocationStatus
+				try { $resp = $client.Query($queryPacket) }
+				finally { $tlsInfo = $client.TlsInfo }
 				$serverInfo = "${dotHost}:${dotPort}"
 			}
 
+			Write-DnsTlsDetail -TlsInfo $tlsInfo
 			$rawResult = [pscustomobject]@{
 				Status   = 'Final'
 				Response = $resp
 				Reason   = "Answer from $serverInfo"
 			}
+			if ($tlsInfo) { $rawResult | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $tlsInfo -Force }
 			return (ReturnResult -RawResult $rawResult)
 		}
 		catch {
@@ -508,6 +528,8 @@
 				Status = 'BailOut'
 				Reason = "Transport error: $($_.Exception.Message)"
 			}
+			Write-DnsTlsDetail -TlsInfo $tlsInfo
+			if ($tlsInfo) { $rawResult | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $tlsInfo -Force }
 			return (ReturnResult -RawResult $rawResult)
 		}
 	}
@@ -552,7 +574,7 @@
 				$bytes = Invoke-DnsUdpQuery -server $server -query $query
 				$resp  = ConvertFrom-DnsPacket -packet $bytes
 
-				if ($resp.Answers.Count -gt 0) {
+				if ($resp.Answers -and @($resp.Answers).Count -gt 0) {
 					# Check if we got a CNAME but wanted a different record type
 					$cnameRecords = @($resp.Answers | Where-Object { $_.Type -eq 5 })
 					$requestedTypeRecords = @($resp.Answers | Where-Object { $_.Type -eq $TypeCode })
@@ -644,17 +666,17 @@
 				}
 
 				# NS referrals
-				$nsRecords = $resp.Authority | Where-Object { $_.Type -eq 2 }
+				$nsRecords = @($resp.Authority | Where-Object { $_.Type -eq 2 })
 				if ($nsRecords.Count -gt 0) {
 
-					$nsNames = $nsRecords |
-						ForEach-Object {
-							if ($_.RDataObject -and $_.RDataObject.NsName) {
-								$_.RDataObject.NsName
-							}
-						} |
-						Where-Object { $_ } |
-						Sort-Object -Unique
+					$nsNames = @($nsRecords |
+							ForEach-Object {
+								if ($_.RDataObject -and $_.RDataObject.NsName) {
+									$_.RDataObject.NsName
+								}
+							} |
+							Where-Object { $_ } |
+							Sort-Object -Unique)
 
 					if ($nsNames.Count -gt 0) {
 
@@ -666,7 +688,7 @@
 								-Trace:$Trace
 						}
 
-						$resolved = $resolved | Where-Object { $_ } | Sort-Object -Unique
+						$resolved = @($resolved | Where-Object { $_ } | Sort-Object -Unique)
 
 						if ($resolved.Count -gt 0) {
 							$currentServers = $resolved

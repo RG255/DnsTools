@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditPendingNotice.ps1 by Sync-SharedUtilities [SHA256 DBBEC3C76CF67659D17282855E71C1B5377859A992267CA6FB46DD77D928F13A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditPendingNotice.ps1 by Sync-SharedUtilities [SHA256 FBA953E151C0CF00A8E5C7D99527595D69445C893753411862A23D49C65D9029] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Show-MyCatchAuditPendingNotice
 {
 	<#
@@ -42,6 +42,8 @@ Function Show-MyCatchAuditPendingNotice
 	[CmdletBinding()]
 	Param ()
 
+	# Strict-mode safe: the flag does not exist until the first notice, and reading an unset global throws under Set-StrictMode.
+	If (-not (Get-Variable -Name MyCatchAuditNoticeShown -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name MyCatchAuditNoticeShown -Scope Global -Value $false }
 	If ($Global:MyCatchAuditNoticeShown) { return }
 
 	$Private:_path = Get-MyCatchAuditPersistPath
@@ -52,12 +54,42 @@ Function Show-MyCatchAuditPendingNotice
 		Catch { $Private:_lineCount = 0 }
 	}
 
-	# 2026-11-08: entries saved to the spill folder by sessions that could not write the persisted log are unresolved
-	# too, until an elevated Get-MyCatchAuditLog / deploy imports them. Counted here, never imported (this stays a pure
-	# read). Guarded so an older vendored copy without the helper behaves as before.
+	# Entries in the spill folder (written by every ordinary session, since only elevated code may write the persisted log)
+	# are unresolved until an elevated Get-MyCatchAuditLog / deploy imports them. Counted here, never imported. This is a
+	# plain line count of the files this account can open, up to the same caps as the importer (50 files, 1000 lines):
+	# validating them with Read-MyCatchAuditSpill costs about half a millisecond per line on every module import. A copy
+	# still waiting for import is counted too, so the number is an upper bound ("about N").
 	$Private:_spillPending = 0
-	If (Get-Command -Name Read-MyCatchAuditSpill -CommandType Function -ErrorAction SilentlyContinue)
-	{ $Private:_spillPending = @((Read-MyCatchAuditSpill).Entries).Count }
+	If (Get-Command -Name Get-MyCatchAuditSpillPath -CommandType Function -ErrorAction SilentlyContinue)
+	{
+		Try
+		{
+			$Private:_spillFolder = Get-MyCatchAuditSpillPath -NoCreate
+			If (Test-Path -LiteralPath $Private:_spillFolder -PathType Container)
+			{
+				ForEach ($Private:_file in @(Get-ChildItem -LiteralPath $Private:_spillFolder -File -Force -Filter 'Spill-*.jsonl' -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $_.Length -le 1048576 } | Select-Object -First 50))
+				{
+					# SILENT-OK: another account's file is not ours to open (the folder ACL hides it on purpose); it is simply not counted here.
+					Try
+					{
+						$Private:_stream = [System.IO.File]::Open($Private:_file.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+						Try
+						{
+							$Private:_reader = New-Object System.IO.StreamReader($Private:_stream, [System.Text.Encoding]::UTF8, $true)
+							$Private:_n = 0
+							While ($Private:_n -lt 1000 -and $null -ne ($Private:_text = $Private:_reader.ReadLine())) { If ($Private:_text.Trim()) { $Private:_n++ } }
+							$Private:_spillPending += $Private:_n
+						}
+						Finally { $Private:_stream.Dispose() }
+					}
+					# SILENT-OK: another account's file is not ours to open (the folder ACL hides it on purpose); it is simply not counted here.
+					Catch { $null = $_ }
+				}
+			}
+		}
+		# SILENT-OK: a notice must never fail a module import; an unreadable spill folder just means nothing is reported from it.
+		Catch { $null = $_ }
+	}
 
 	$Private:_total = $Private:_lineCount + $Private:_spillPending
 	If ($Private:_total -eq 0) { return }
@@ -68,7 +100,7 @@ Function Show-MyCatchAuditPendingNotice
 	$Global:MyCatchAuditNoticeShown = $true
 	$Private:_spillText = ''
 	If ($Private:_spillPending -gt 0)
-	{ $Private:_spillText = (' {0} of them pending import from the spill folder: run Get-MyCatchAuditLog from an elevated window (or deploy the modules) to import them.' -f $Private:_spillPending) }
+	{ $Private:_spillText = (' {0} of them pending import from the spill folder: run Get-MyCatchAuditLog -ImportSpill (asks once) or Get-MyCatchAuditLog from an elevated window (or deploy the modules) to import them.' -f $Private:_spillPending) }
 	Write-Warning -Message ('{0} unresolved catch-audit entr{1} recorded (possibly from an earlier session) - run Show-MyCatchAuditSummary -Persisted to review, then Invoke-MyCatchAuditTriage or Clear-MyCatchAuditLog once triaged.{2}' -f `
 			$Private:_total, $(If ($Private:_total -eq 1) { 'y' } Else { 'ies' }), $Private:_spillText)
 }

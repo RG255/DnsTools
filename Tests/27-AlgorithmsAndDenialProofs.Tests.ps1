@@ -67,12 +67,12 @@ InModuleScope DnsTools {
 				Test-DnssecSignature -SignedData ([byte[]](2..41)) -Rrsig $rrsig -Dnskey $k.Dnskey | Should -BeFalse
 			}
 
-			It "verifies RSA/SHA-1 (alg 5 and 7)" {
+			It "refuses RSA/SHA-1 (alg 5 and 7) even when the signature is mathematically valid" {
 				foreach ($alg in 5, 7) {
 					$k = Get-TestRsaDnskey -Algorithm $alg
 					$data = [byte[]](1..40)
 					$sig = $k.Key.SignData($data, [System.Security.Cryptography.HashAlgorithmName]::SHA1, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-					Test-DnssecSignature -SignedData $data -Rrsig (Get-TestRrsig -Algorithm $alg -Signature $sig) -Dnskey $k.Dnskey | Should -BeTrue
+					{ Test-DnssecSignature -SignedData $data -Rrsig (Get-TestRrsig -Algorithm $alg -Signature $sig) -Dnskey $k.Dnskey } | Should -Throw '*SHA-1 is not accepted*'
 				}
 			}
 

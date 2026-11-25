@@ -56,7 +56,7 @@
 	# - remove trailing dot for label splitting
 	# - add trailing dot before hashing
 	#
-	$labels = $QueryName.ToLower().TrimEnd('.').Split('.')
+	$labels = [DnsBinaryWriter]::SplitName($QueryName.ToLower())
 
 	#
 	# Walk from deepest label to shallowest

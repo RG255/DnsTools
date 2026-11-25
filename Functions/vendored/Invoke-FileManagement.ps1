@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 0A56B38C32430479218C0CACCAB52FEE4F6D511AAAC050BE3532A3C86E3ACD8C] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 A1EBEB24DAD2FF911F83FAF6D56963C58F92E63B672EACB9DB632E736D8ED076] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Invoke-FileManagement
 {
 	<#
@@ -11,9 +11,18 @@ Function Invoke-FileManagement
 		  DaysOld      - delete files older than N days
 		  Number       - keep only the N most recent files
 		  NumberAndDays - keep only the N most recent AND delete files older than N days
-		  Size         - rotate log file when it exceeds MaxLogSizeBytes, keeping KeepCopies copies
+		  Size         - rotate one log file when it exceeds the size limit, keeping KeepCopies files (the
+		                 current log counts as one)
 
 		The rule is selected automatically based on which parameters are provided.
+
+		Size rule: the rotated copy is named <name>_<yyyyMMdd_HHmmss><extension> from the time of the rotation
+		(with _1, _2 ... added if that name exists). Only files with exactly that shape count as copies
+		of this log; 'app2.log' or 'app-errors.log' are never touched when rotating 'app.log'. A name such as
+		'my.app.log' keeps 'my.app' as its name and '.log' as its extension.
+
+		The 'Deleting: ...' lines are shown on the host for an interactive user only; nothing is written to
+		the output stream.
 
 		.PARAMETER FilePath
 		Path (or wildcard pattern) for the files to manage. Must resolve to at
@@ -26,10 +35,11 @@ Function Invoke-FileManagement
 		Keep no more than this many files. Default: 0 (disabled).
 
 		.PARAMETER Size
-		Rotate the file when it exceeds this many bytes (Size option). Default: 0 (disabled).
+		Selects the Size rule (any value above 0). It is also the size limit in bytes unless
+		-MaxLogSizeBytes is given. Default: 0 (disabled).
 
 		.PARAMETER MaxLogSizeBytes
-		Maximum file size in bytes before rotation (Size option). Default: 0.
+		Size limit in bytes before rotation, overriding the -Size value (Size option). Default: 0 (use -Size).
 
 		.PARAMETER KeepCopies
 		Number of rotated copies to keep (Size option). Default: 5.
@@ -104,7 +114,7 @@ Function Invoke-FileManagement
 					if (Test-Path -Path $Private:File.FullName)
 					{
 						if ([Environment]::UserInteractive)
-						{ 'Deleting: {0}' -f $Private:File | Write-Output }
+						{ Write-Host ('Deleting: {0}' -f $Private:File.FullName) }
 						try
 						{ Remove-Item -Path $Private:File.FullName -ErrorAction Stop }
 						catch
@@ -152,7 +162,7 @@ Function Invoke-FileManagement
 					if (Test-Path -Path $Private:DelFile)
 					{
 						if ([Environment]::UserInteractive)
-						{ 'Deleting: {0}' -f $Private:DelFile | Write-Output }
+						{ Write-Host ('Deleting: {0}' -f $Private:DelFile) }
 						try
 						{ Remove-Item -Path $Private:DelFile -ErrorAction Stop }
 						catch
@@ -167,27 +177,35 @@ Function Invoke-FileManagement
 
 		'Size'
 		{
-			if ((Test-Path -Path $FilePath) -and (Get-Item -Path $FilePath).Length -gt $MaxLogSizeBytes)
+			# The size limit is -MaxLogSizeBytes when given, otherwise the -Size value itself.
+			$Private:Limit   = if ($MaxLogSizeBytes -gt [int]0) { $MaxLogSizeBytes } else { $Size }
+			$Private:Current = Get-Item -LiteralPath $FilePath -ErrorAction SilentlyContinue
+			if ($null -eq $Private:Current -or $Private:Current -is [System.IO.DirectoryInfo] -or @($Private:Current).Count -ne 1)
 			{
-				$Private:CDate  = (Get-Date -Date (Get-Item -Path $FilePath).CreationTime -Format 'yyyyMMdd_HHmmss')
-				$Private:Parent = Split-Path -Parent -Path $FilePath
-				$Private:Name   = (Split-Path -Leaf -Path $FilePath).Split('.')[0]
-				$Private:Ext    = (Split-Path -Leaf -Path $FilePath).Split('.')[1]
-				$Private:Files  = Get-Item -Path ($Private:Parent + '\' + $Private:Name + '*' + $Private:Ext)
+				Write-Warning ('Invoke-FileManagement: the Size rule needs one existing file, not a pattern: [{0}]' -f $FilePath)
+			}
+			elseif ($Private:Current.Length -gt $Private:Limit)
+			{
+				$Private:Parent = $Private:Current.DirectoryName
+				$Private:Name   = [System.IO.Path]::GetFileNameWithoutExtension($Private:Current.Name)
+				$Private:Ext    = [System.IO.Path]::GetExtension($Private:Current.Name)
 
-				# Delete the oldest rotated copies (never the current log) until KeepCopies files remain. Each copy is tried
-				# once, so a locked file is skipped instead of retried forever.
-				$Private:Total  = [int]@($Private:Files).Count
-				$Private:Others = @($Private:Files | Where-Object { $_.FullName -ne (Get-Item -Path $FilePath).FullName } | Sort-Object -Property LastWriteTime, Name)
+				# Rotated copies are exactly <name>_<yyyyMMdd_HHmmss>[_n]<ext> - other files that merely start with the name are not copies.
+				$Private:CopyPattern = '^' + [regex]::Escape($Private:Name) + '_\d{8}_\d{6}(_\d+)?' + [regex]::Escape($Private:Ext) + '$'
+				$Private:Others = @(Get-ChildItem -LiteralPath $Private:Parent -File -Force | Where-Object { $_.Name -match $Private:CopyPattern } | Sort-Object -Property LastWriteTime, Name)
+
+				# Delete the oldest rotated copies (never the current log) until KeepCopies files remain, counting the current log.
+				# Each copy is tried once, so a locked file is skipped instead of retried forever.
+				$Private:Total  = [int]$Private:Others.Count + 1
 				foreach ($Private:Old in $Private:Others)
 				{
 					if ($Private:Total -le $KeepCopies) { break }
 					try
 					{
-						Out-File -Encoding $Encoding -FilePath $FilePath -Append -InputObject (
+						Out-File -Encoding $Encoding -LiteralPath $FilePath -Append -InputObject (
 							(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' Old Log File deleted: [' + $Private:Old.Name + ']')
 						if ([Environment]::UserInteractive)
-						{ $Private:Old.FullName | Write-Output }
+						{ Write-Host $Private:Old.FullName }
 						Remove-Item -LiteralPath $Private:Old.FullName -ErrorAction Stop
 						$Private:Total--
 					}
@@ -197,11 +215,20 @@ Function Invoke-FileManagement
 					}
 				}
 
-				$Private:NewName = $Private:Parent + '\' + $Private:Name + '_' + $Private:CDate + '.' + $Private:Ext
+				# The rotated name carries the time of this rotation (a re-created log inherits the old file's creation time, so that
+				# time cannot name the copy); a name already taken gets a numeric suffix.
+				$Private:Stamp   = Get-Date -Format 'yyyyMMdd_HHmmss'
+				$Private:NewName = Join-Path -Path $Private:Parent -ChildPath ($Private:Name + '_' + $Private:Stamp + $Private:Ext)
+				$Private:Suffix  = 0
+				while ((Test-Path -LiteralPath $Private:NewName) -and $Private:Suffix -lt 1000)
+				{
+					$Private:Suffix++
+					$Private:NewName = Join-Path -Path $Private:Parent -ChildPath ($Private:Name + '_' + $Private:Stamp + '_' + $Private:Suffix + $Private:Ext)
+				}
 				try
 				{
-					Move-Item -Path $FilePath -Destination $Private:NewName -ErrorAction Stop
-					Out-File -Encoding $Encoding -FilePath $FilePath -Append -InputObject (
+					Move-Item -LiteralPath $FilePath -Destination $Private:NewName -ErrorAction Stop
+					Out-File -Encoding $Encoding -LiteralPath $FilePath -Append -InputObject (
 						(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + (' New log created, old log renamed to: [{0}]' -f $Private:NewName))
 				}
 				catch

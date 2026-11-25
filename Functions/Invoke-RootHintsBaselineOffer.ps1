@@ -2,11 +2,11 @@
 {
 	<#
 		.SYNOPSIS
-		If the verified root hints loaded at import differ from the trusted baseline, briefly offer to persist
+		If the verified root hints loaded on first use differ from the trusted baseline, briefly offer to persist
 		them. Interactive console only - everything else just prints a one-line notice. Never throws.
 
 		.DESCRIPTION
-		Called once at the end of module initialization. When the live (TLS-verified) root hints differ from
+		Called once, by Get-DnsRootServerAddress, right after the root hints are first loaded. When the live (TLS-verified) root hints differ from
 		the shipped baseline, a real interactive console gets a timed key prompt: press 'Y' within the timeout
 		to save (which elevates via Update-DnsRootHintsFile); Enter, any other key, or the timeout skips. Hosts that
 		do not support a raw key read (the VS Code console, remoting, redirected/non-interactive input) instead

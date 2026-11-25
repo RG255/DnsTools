@@ -6,7 +6,6 @@
 
 	static [DnsCnameRecord] Parse([DnsBinaryReader]$r, [int]$len)
 	{
-		$start = $r.Position
 		$name = $r.ReadName()
 		return [DnsCnameRecord]::new($name)
 	}

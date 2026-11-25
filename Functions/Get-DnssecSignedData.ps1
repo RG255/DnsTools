@@ -62,7 +62,7 @@
 	# Wildcard expansion (RFC 4035 5.3.2): when the owner has more labels than the RRSIG Labels field, the
 	# signature was made over the wildcard owner "*.<last Labels labels>", not the expanded name.
 	$ownerName = $Rrset[0].Name
-	$ownerLabels = @($ownerName.TrimEnd('.').Split('.') | Where-Object -FilterScript {$_ -ne ''})
+	$ownerLabels = @([DnsBinaryWriter]::SplitName($ownerName) | Where-Object -FilterScript {$_ -ne ''})
 	if ($ownerLabels.Count -gt $Rrsig.Labels)
 	{
 		$ownerName = if ($Rrsig.Labels -eq 0)

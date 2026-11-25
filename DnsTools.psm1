@@ -45,16 +45,104 @@ class DnsBinaryWriter {
 			return
 		}
 
-		$labels = $name.TrimEnd('.').Split('.')
+		$labels = [DnsBinaryWriter]::SplitName($name)
 		foreach ($label in $labels)
 		{
-			$lower = ($label -as [string]).ToLowerInvariant()
-			$bytes = [System.Text.Encoding]::ASCII.GetBytes($lower)
+			$bytes = [DnsBinaryWriter]::LabelBytes([string]$label)
+			if ($bytes.Length -gt 63) { throw "DNS label longer than 63 octets: $label" }
 			$this.Buffer.Add([byte]$bytes.Length)
 			$this.Buffer.AddRange($bytes)
 		}
 
 		$this.Buffer.Add(0)
+	}
+
+	# Splits a presentation-format name into its labels at every UNESCAPED dot (RFC 4343: '\.' is a dot inside a label,
+	# '\\' a backslash, '\DDD' a byte). Trailing dots (the root) yield no label; the root itself yields an empty array.
+	static [string[]] SplitName([string]$name)
+	{
+		$labels = New-Object -TypeName 'System.Collections.Generic.List[string]'
+		if ([string]::IsNullOrEmpty($name))
+		{return [string[]]@()}
+		$sb = New-Object -TypeName System.Text.StringBuilder
+		$i = 0
+		while ($i -lt $name.Length)
+		{
+			$c = $name[$i]
+			if ($c -eq [char]'\' -and ($i + 1) -lt $name.Length)
+			{
+				[void]$sb.Append($c)
+				[void]$sb.Append($name[$i + 1])
+				$i += 2
+				continue
+			}
+			if ($c -eq [char]'.')
+			{
+				$labels.Add($sb.ToString())
+				[void]$sb.Clear()
+				$i++
+				continue
+			}
+			[void]$sb.Append($c)
+			$i++
+		}
+		$labels.Add($sb.ToString())
+		while ($labels.Count -gt 0 -and $labels[$labels.Count - 1].Length -eq 0)
+		{$labels.RemoveAt($labels.Count - 1)}
+		return $labels.ToArray()
+	}
+
+	# The wire bytes of ONE presentation-format label: '\DDD' (decimal), '\x' (the character x) and plain characters;
+	# A-Z is lower-cased, any other non-ASCII character becomes '?'.
+	static [byte[]] LabelBytes([string]$label)
+	{
+		$out = New-Object -TypeName 'System.Collections.Generic.List[byte]'
+		$i = 0
+		while ($i -lt $label.Length)
+		{
+			$c = $label[$i]
+			$v = -1
+			if ($c -eq [char]'\' -and ($i + 1) -lt $label.Length)
+			{
+				if (($i + 3) -lt $label.Length -and $label.Substring($i + 1, 3) -match '^[0-9]{3}$' -and [int]$label.Substring($i + 1, 3) -le 255)
+				{
+					$v = [int]$label.Substring($i + 1, 3)
+					$i += 4
+				}
+				else
+				{
+					$v = 63
+					if ([int]$label[$i + 1] -le 127) { $v = [int]$label[$i + 1] }
+					$i += 2
+				}
+			}
+			else
+			{
+				$v = 63
+				if ([int]$c -le 127) { $v = [int]$c }
+				$i++
+			}
+			if ($v -ge 65 -and $v -le 90)
+			{$v += 32}
+			$out.Add([byte]$v)
+		}
+		return $out.ToArray()
+	}
+
+	# The uncompressed, lower-cased wire form of a presentation-format name (the canonical form for signing and NSEC3).
+	static [byte[]] NameToWire([string]$name)
+	{
+		$out = New-Object -TypeName 'System.Collections.Generic.List[byte]'
+		foreach ($label in [DnsBinaryWriter]::SplitName($name))
+		{
+			$bytes = [DnsBinaryWriter]::LabelBytes([string]$label)
+			if ($bytes.Length -gt 63)
+			{throw "DNS label longer than 63 octets: $label"}
+			$out.Add([byte]$bytes.Length)
+			$out.AddRange($bytes)
+		}
+		$out.Add(0)
+		return $out.ToArray()
 	}
 
 	[void]WriteOptRecord([switch]$DoBit)
@@ -155,6 +243,9 @@ class DnsBinaryReader {
 		# Track the final position in the wire format (after compression pointer if any)
 		$finalPosition = $null
 
+		# Octets of the name so far, starting with the terminating root byte.
+		$wireLength = 1
+
 		while ($true)
 		{
 			# Detect loops BEFORE reading anything at this offset
@@ -215,9 +306,33 @@ class DnsBinaryReader {
 				throw "DNS label overruns packet at offset $pos"
 			}
 
+			# RFC 1035 section 3.1: a name is at most 255 octets on the wire (length bytes, labels and the root byte),
+			# counted over the whole name even when it is assembled from compression pointers.
+			$wireLength += ($len + 1)
+			if ($wireLength -gt 255) {
+				throw "DNS name longer than 255 octets at offset $pos"
+			}
+
 			# Extract label
 			$labelBytes = $this.Buffer[($pos + 1)..($pos + $len)]
-			$label = [System.Text.Encoding]::ASCII.GetString($labelBytes).ToLowerInvariant()
+			# Presentation format (RFC 4343): A-Z lower-cased; '.' as '\.', '\' as '\\', bytes outside 0x21-0x7E as '\DDD'.
+			# Two different wire labels therefore never render as the same string, and WriteName reverses it exactly.
+			$sb = New-Object -TypeName System.Text.StringBuilder
+			foreach ($lb in $labelBytes)
+			{
+				$v = [int]$lb
+				if ($v -ge 65 -and $v -le 90)
+				{$v += 32}
+				if ($v -eq 0x2E)
+				{[void]$sb.Append('\.')}
+				elseif ($v -eq 0x5C)
+				{[void]$sb.Append('\\')}
+				elseif ($v -lt 0x21 -or $v -gt 0x7E)
+				{[void]$sb.Append('\' + $v.ToString('000'))}
+				else
+				{[void]$sb.Append([char]$v)}
+			}
+			$label = $sb.ToString()
 			$labels.Add($label)
 
 			# Advance past label
@@ -324,7 +439,6 @@ class DnsCnameRecord {
 
 	static [DnsCnameRecord] Parse([DnsBinaryReader]$r, [int]$len)
 	{
-		$start = $r.Position
 		$name = $r.ReadName()
 		return [DnsCnameRecord]::new($name)
 	}
@@ -1608,6 +1722,12 @@ class DnsDotClient {
 	[int]    $Port
 	[int]    $TimeoutMs = 5000
 
+	# $true makes a certificate whose revocation status cannot be determined fail the connection (a revoked one always does).
+	[bool]   $RequireRevocationStatus = $false
+
+	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
+	[object] $TlsInfo = $null
+
 	DnsDotClient([string]$server, [int]$port = 853)
 	{
 		$this.Server = $server
@@ -1630,11 +1750,32 @@ class DnsDotClient {
 		return $buf
 	}
 
+	# Flattens the helper's record of the handshake (and the negotiated protocol, when the stream is known) for the result object.
+	hidden [object] DescribeTls([object]$check, [object]$ssl)
+	{
+		$last = $check.Last
+		if ($null -eq $last)
+		{return $null}
+		$protocol = ''
+		if ($null -ne $ssl)
+		{$protocol = [string]$ssl.SslProtocol}
+		return [pscustomobject]@{
+			Subject          = $last.Subject
+			Issuer           = $last.Issuer
+			NotAfter         = $last.NotAfter
+			Protocol         = $protocol
+			RevocationStatus = $last.RevocationStatus
+			RevocationNote   = $last.RevocationNote
+		}
+	}
+
 	[DnsPacket] Query([DnsPacket]$packet)
 	{
 		$queryBytes = $packet.ToArray()
 		$tcp = $null
 		$ssl = $null
+		$check = $null
+		$this.TlsInfo = $null
 
 		try {
 			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
@@ -1645,13 +1786,15 @@ class DnsDotClient {
 			$tcp.ReceiveTimeout = $this.TimeoutMs
 			$tcp.SendTimeout = $this.TimeoutMs
 
-			# No certificate callback: the platform's default validation applies (chain to a trusted root, name
-			# matches $this.Server, not expired). The old callback returned $true for everything, so any
-			# on-path attacker could impersonate the resolver.
-			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream()
+			# The platform's validation decides (chain to a trusted root, name matches $this.Server, not expired); the callback
+			# only adds the revocation policy and records the certificate. TLS 1.2 / 1.3 only, never the system default.
+			$check = New-DnsTlsCertificateCheck
+			$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
+			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream(), $false, $check.SslCallback
 			$ssl.ReadTimeout = $this.TimeoutMs
 			$ssl.WriteTimeout = $this.TimeoutMs
-			$ssl.AuthenticateAsClient($this.Server)
+			$ssl.AuthenticateAsClient($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
+			$this.TlsInfo = $this.DescribeTls($check, $ssl)
 
 			$lenBytes = [BitConverter]::GetBytes([uint16]$queryBytes.Length)
 			if ([BitConverter]::IsLittleEndian)
@@ -1675,7 +1818,16 @@ class DnsDotClient {
 			return [DnsPacket]::Parse($resp)
 		}
 		catch {
-			throw "DoT query failed: $($_.Exception.Message)"
+			$text = Resolve-DnsClientError -Exception $_.Exception
+			if ($null -ne $check)
+			{
+				# A rejected certificate: say why (revoked, status unknown and required, not accepted) and keep what was seen.
+				if ($check.Last)
+				{$this.TlsInfo = $this.DescribeTls($check, $null)}
+				if ($check.FailureReason)
+				{$text = "$($check.FailureReason) ($text)"}
+			}
+			throw "DoT query failed: $text"
 		}
 		finally {
 			if ($null -ne $ssl)
@@ -1687,11 +1839,23 @@ class DnsDotClient {
 }
 class DnsDohClient {
 	[string] $Endpoint
+
+	# Per-request time limit, applied to each query (not to the shared client).
 	[int]    $TimeoutSeconds = 10
+
+	# $true makes a certificate whose revocation status cannot be determined fail the query (a revoked one always does).
+	[bool]   $RequireRevocationStatus = $false
+
+	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
+	[object] $TlsInfo = $null
 
 	# One HttpClient shared by all queries (a chain walk issues dozens; per-query clients cost a TCP + TLS handshake each).
 	# Must stay [object]: 5.1 cannot resolve [System.Net.Http.HttpClient] at class parse time.
 	static [object] $SharedClient = $null
+
+	# The certificate-check helper wired into SharedClient's handler ($null when the client was supplied from outside, or the
+	# platform's handler cannot take a certificate callback).
+	static [object] $SharedCheck = $null
 
 	DnsDohClient([string]$endpoint)
 	{$this.Endpoint = $endpoint}
@@ -1702,6 +1866,8 @@ class DnsDohClient {
 		$content = $null
 		$request = $null
 		$response = $null
+		$cts = $null
+		$this.TlsInfo = $null
 
 		try {
 			# Queries carry the DNS wire format and must never travel in clear text.
@@ -1712,11 +1878,41 @@ class DnsDohClient {
 			{
 				# 5.1 does not load System.Net.Http by default (7 does).
 				Add-Type -AssemblyName System.Net.Http
-				$client = New-Object -TypeName System.Net.Http.HttpClient
-				$client.Timeout = [TimeSpan]::FromSeconds($this.TimeoutSeconds)
+
+				# The handler carries the TLS policy: TLS 1.2 / 1.3 only, and the certificate callback (revocation + details).
+				# HttpClientHandler.SslProtocols exists on PowerShell 7 and on .NET Framework 4.7.2+; where it does not, the
+				# platform default stays in force.
+				$handler = New-Object -TypeName System.Net.Http.HttpClientHandler
+				try
+				{$handler.SslProtocols = (Get-DnsTlsProtocolSet)}
+				catch
+				{Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot set the TLS protocol list on the HTTP handler - the platform default stays in force' -ErrorRecord $_}
+
+				$check = $null
+				try
+				{
+					$check = New-DnsTlsCertificateCheck -HttpHandler $handler
+				}
+				catch
+				{
+					Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot take a certificate callback on the HTTP handler - certificate revocation is NOT checked for DoH' -ErrorRecord $_
+					$check = $null
+				}
+
+				# The timeout is applied per request below; the client itself must not cut a request short at the first value used.
+				$client = New-Object -TypeName System.Net.Http.HttpClient -ArgumentList $handler
+				$client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
 				# RFC 8484: some servers insist on an explicit Accept for the wire format.
 				$null = $client.DefaultRequestHeaders.Accept.ParseAdd('application/dns-message')
+				[DnsDohClient]::SharedCheck = $check
 				[DnsDohClient]::SharedClient = $client
+			}
+
+			$check = [DnsDohClient]::SharedCheck
+			if ($null -ne $check)
+			{
+				$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
+				$check.Reset()
 			}
 
 			$content = New-Object -TypeName System.Net.Http.ByteArrayContent -ArgumentList (,$queryBytes)
@@ -1735,20 +1931,72 @@ class DnsDohClient {
 				$request.VersionPolicy = 0
 			}
 
-			$response = ([DnsDohClient]::SharedClient).SendAsync($request).Result
+			# Per-request limit. GetAwaiter().GetResult() rethrows the real exception; .Result would bury it in an AggregateException.
+			$cts = New-Object -TypeName System.Threading.CancellationTokenSource
+			$cts.CancelAfter([int]($this.TimeoutSeconds * 1000))
+			try
+			{$response = ([DnsDohClient]::SharedClient).SendAsync($request, $cts.Token).GetAwaiter().GetResult()}
+			catch
+			{
+				if ($cts.IsCancellationRequested)
+				{throw "the DoH request timed out after $($this.TimeoutSeconds) seconds"}
+				throw
+			}
+
+			if ($null -ne $check)
+			{
+				$authority = ([System.Uri]$this.Endpoint).Authority
+				$seen = $check.GetInfo($authority)
+				if ($null -ne $seen)
+				{
+					$this.TlsInfo = [pscustomobject]@{
+						Subject          = $seen.Subject
+						Issuer           = $seen.Issuer
+						NotAfter         = $seen.NotAfter
+						Protocol         = ''
+						RevocationStatus = $seen.RevocationStatus
+						RevocationNote   = $seen.RevocationNote
+					}
+					# A connection kept from an earlier, lenient query is checked again against THIS query's policy.
+					if ($this.RequireRevocationStatus -and $seen.RevocationStatus -eq 'Unknown')
+					{throw "the server certificate's revocation status could not be determined and unknown status is set to fail"}
+				}
+			}
+
 			if (-not $response.IsSuccessStatusCode)
 			{throw (Get-DnsDohHttpFailureMessage -StatusCode ([string]$response.StatusCode) -IsCore $isCore)}
 
-			$respBytes = $response.Content.ReadAsByteArrayAsync().Result
+			$respBytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
 			# Same acceptance rule as the UDP and TCP paths: matching ID, QR set, and the question we asked.
 			if (-not (Test-DnsReplyMatch -Query $queryBytes -Reply $respBytes))
 			{throw 'response does not match the query (ID / QR / question)'}
 			return [DnsPacket]::Parse($respBytes)
 		}
 		catch {
-			throw "DoH query failed: $($_.Exception.Message)"
+			$text = Resolve-DnsClientError -Exception $_.Exception
+			$shared = [DnsDohClient]::SharedCheck
+			if ($null -ne $shared)
+			{
+				# A rejected certificate: say why (revoked, status unknown and required, not accepted) and keep what was seen.
+				if ($null -eq $this.TlsInfo -and $shared.Last)
+				{
+					$this.TlsInfo = [pscustomobject]@{
+						Subject          = $shared.Last.Subject
+						Issuer           = $shared.Last.Issuer
+						NotAfter         = $shared.Last.NotAfter
+						Protocol         = ''
+						RevocationStatus = $shared.Last.RevocationStatus
+						RevocationNote   = $shared.Last.RevocationNote
+					}
+				}
+				if ($shared.FailureReason)
+				{$text = "$($shared.FailureReason) ($text)"}
+			}
+			throw "DoH query failed: $text"
 		}
 		finally {
+			if ($null -ne $cts)
+			{$cts.Dispose()}
 			if ($null -ne $response)
 			{$response.Dispose()}
 			if ($null -ne $request)
@@ -1764,7 +2012,9 @@ class DnsDohClient {
 # ============================================================
 
 $ModuleScriptRoot = $PSScriptRoot
-$ModuleName       = (Split-Path -Path (Split-Path -Path $ModuleScriptRoot -Parent) -Leaf)
+# The name comes from this module file (DnsTools.psm1), not from the folder it sits in, so a clone in a folder with
+# another name or a flat layout (no version folder) still resolves DnsTools.psd1 and the right variable/log names.
+$ModuleName       = [System.IO.Path]::GetFileNameWithoutExtension($(if ($PSCommandPath) { $PSCommandPath } else { $MyInvocation.MyCommand.Path }))
 $PSD1Path         = Join-Path -Path $ModuleScriptRoot -ChildPath ('{0}.psd1' -f $ModuleName)
 
 # ============================================================
@@ -1949,10 +2199,11 @@ try
 
 	$PSD1Data = Get-Psd1Data -PathToPsd1file ('{0}' -f $PSD1Path)
 
-	# Root-hints session state (populated by Helpers\Get-RootHints.ps1 during Publish-MyEnvironment;
-	# initialised here so it is always defined under Set-StrictMode).
+	# Root-hints session state (populated on first use by Get-DnsRootServerAddress via Helpers\Get-RootHints.ps1;
+	# initialised here so it is always defined under Set-StrictMode). Import itself makes no network request.
 	$script:DnsRootHintsVerified        = $null
 	$script:DnsRootHintsBaselineDiffers = $false
+	$script:DnsRootHintsLoadAttempted   = $false
 
 	Publish-MyEnvironment
 
@@ -1999,7 +2250,8 @@ try
 			Publish-MyEnvironment -Option 'Windows'
 			$VarDefFiles = @($PSD1Data.PrivateData.ModuleVars['Windows'].Values)
 			$Exclude = @('Define-CustomXML|{0}$' -f $StrExtZip)
-			$WinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\*.ps1') |
+			# Vendored Windows-only shared utilities (the admin-only path checks) sit in FunctionsWindows\vendored.
+			$WinFunctions = (@(Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\*.ps1')) + @(Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\vendored\*.ps1') -ErrorAction SilentlyContinue)) |
 				Where-Object {$_.Name -inotmatch $Exclude -and $_.Name -notin $VarDefFiles}
 
 			foreach ($Item in $WinFunctions)
@@ -2081,12 +2333,6 @@ try
 		{throw 'Operating System Unknown'}
 	}
 
-	# Root hints: if the verified set loaded at import differs from the trusted baseline, briefly offer to
-	# persist it. Fully isolated - a prompt or elevation failure must never break module import.
-	try
-	{Invoke-RootHintsBaselineOffer}
-	catch
-	{Write-Verbose -Message ('Root-hints baseline offer skipped: {0}' -f $_.Exception.Message)}
 }
 catch
 {

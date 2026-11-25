@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Import-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 B9F8EC5E27E4793105B6A55E34150BDAA502704DF8C5C008658189B5DD7B1ED5] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Import-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 4C3D4B1121C16D8CFE0BCAFFC796BEEE4ED211ECE971FD6838D714229C3A6217] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Import-MyCatchAuditSpill
 {
 	<#
@@ -23,6 +23,11 @@ Function Import-MyCatchAuditSpill
 		What was imported, skipped and rejected is appended to Spill\Imported\Import.log, and a warning reports any
 		rejection.
 
+		Before touching anything an elevated import checks that the store is trustworthy: the CatchAudit folder, the
+		Spill folder and the persisted file are not links, and (when Protect-MyCatchAuditSpillFolder is available) the
+		spill folder is owned by Administrators/SYSTEM with the documented ACL - if it is not, the lock-down is applied
+		first. If anything is still wrong it imports nothing, moves nothing, sets Failed and warns.
+
 		When NOT elevated it imports nothing and touches nothing; the result's Pending says how many entries are
 		waiting. It never throws.
 
@@ -46,8 +51,45 @@ Function Import-MyCatchAuditSpill
 
 	Try
 	{
-		$Read = Read-MyCatchAuditSpill -MaxFiles $MaxFiles
 		$Result.Elevated = [Bool](Test-MyCatchAuditElevated)
+
+		# Trust gate: an elevated import only touches a store that nobody else controls - the folders are not links, and (when
+		# Protect-MyCatchAuditSpillFolder is available) the spill folder is locked down and owned by Administrators/SYSTEM; if it is
+		# not, the lock-down is applied first. Anything still wrong makes the import refuse, leaving every file where it is.
+		If ($Result.Elevated -and -not $WhatIfPreference -and (Test-Path -LiteralPath (Get-MyCatchAuditSpillPath -NoCreate)))
+		{
+			$Problems = New-Object System.Collections.Generic.List[String]
+			$SpillRoot = Get-MyCatchAuditSpillPath -NoCreate
+			$Persist0 = Get-MyCatchAuditPersistPath
+			$CanLock = [Bool](Get-Command -Name Protect-MyCatchAuditSpillFolder -ErrorAction SilentlyContinue)
+			# The parent, the spill folder and the persisted file must never be links. The Imported / Rejected sub-folders may be
+			# (the lock-down removes such a link), but without the lock-down function they count as a problem too.
+			$Probes = @((Split-Path -Path $SpillRoot -Parent), $SpillRoot, $Persist0)
+			If (-not $CanLock) { $Probes += @((Join-Path -Path $SpillRoot -ChildPath 'Imported'), (Join-Path -Path $SpillRoot -ChildPath 'Rejected')) }
+			ForEach ($Probe in $Probes)
+			{
+				If ((Test-Path -LiteralPath $Probe) -and ((Get-Item -LiteralPath $Probe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+				{ $Problems.Add(('{0} is a link (junction or symbolic link)' -f $Probe)) }
+			}
+			If ($CanLock)
+			{
+				$Lock = Protect-MyCatchAuditSpillFolder -Check
+				If (-not $Lock.LockedDown)
+				{
+					$Before = @($Lock.Problems)
+					If ($Problems.Count -eq 0) { $Lock = Protect-MyCatchAuditSpillFolder -ErrorAction SilentlyContinue }
+					If (-not $Lock.LockedDown) { ForEach ($Item in ($Before + @($Lock.Problems) | Select-Object -Unique)) { $Problems.Add([String]$Item) } }
+				}
+			}
+			If ($Problems.Count -gt 0)
+			{
+				$Result.Failed = $true
+				Write-Warning -Message ('Import-MyCatchAuditSpill: not importing - the spill store is not trustworthy: {0}' -f ($Problems -join '; '))
+				Return $Result
+			}
+		}
+
+		$Read = Read-MyCatchAuditSpill -MaxFiles $MaxFiles
 		$Result.NotExamined = [Int]$Read.NotExamined
 		If (-not $Result.Elevated)
 		{ $Result.Pending = @($Read.Entries).Count; Return $Result }

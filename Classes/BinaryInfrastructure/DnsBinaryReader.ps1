@@ -78,6 +78,9 @@
 		# Track the final position in the wire format (after compression pointer if any)
 		$finalPosition = $null
 
+		# Octets of the name so far, starting with the terminating root byte.
+		$wireLength = 1
+
 		while ($true)
 		{
 			# Detect loops BEFORE reading anything at this offset
@@ -138,9 +141,33 @@
 				throw "DNS label overruns packet at offset $pos"
 			}
 
+			# RFC 1035 section 3.1: a name is at most 255 octets on the wire (length bytes, labels and the root byte),
+			# counted over the whole name even when it is assembled from compression pointers.
+			$wireLength += ($len + 1)
+			if ($wireLength -gt 255) {
+				throw "DNS name longer than 255 octets at offset $pos"
+			}
+
 			# Extract label
 			$labelBytes = $this.Buffer[($pos + 1)..($pos + $len)]
-			$label = [System.Text.Encoding]::ASCII.GetString($labelBytes).ToLowerInvariant()
+			# Presentation format (RFC 4343): A-Z lower-cased; '.' as '\.', '\' as '\\', bytes outside 0x21-0x7E as '\DDD'.
+			# Two different wire labels therefore never render as the same string, and WriteName reverses it exactly.
+			$sb = New-Object -TypeName System.Text.StringBuilder
+			foreach ($lb in $labelBytes)
+			{
+				$v = [int]$lb
+				if ($v -ge 65 -and $v -le 90)
+				{$v += 32}
+				if ($v -eq 0x2E)
+				{[void]$sb.Append('\.')}
+				elseif ($v -eq 0x5C)
+				{[void]$sb.Append('\\')}
+				elseif ($v -lt 0x21 -or $v -gt 0x7E)
+				{[void]$sb.Append('\' + $v.ToString('000'))}
+				else
+				{[void]$sb.Append([char]$v)}
+			}
+			$label = $sb.ToString()
 			$labels.Add($label)
 
 			# Advance past label

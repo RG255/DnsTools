@@ -6,6 +6,11 @@ using module dnstools
 Describe "Iterative Resolver - Edge Case Handling" {
 
 	BeforeAll {
+		# Resolver catch paths write to the catch audit under ProgramData: keep this suite out of the real folder.
+		$script:SavedProgramData = $env:ProgramData
+		$env:ProgramData = Join-Path -Path $TestDrive -ChildPath 'ProgramData'
+		$null = New-Item -ItemType Directory -Path $env:ProgramData -Force
+
 		$script:fixtures = Join-Path $PSScriptRoot "Fixtures"
 
 		#
@@ -21,6 +26,8 @@ Describe "Iterative Resolver - Edge Case Handling" {
 			return [DnsPacket]::Parse($bytes)
 		}
 	}
+
+	AfterAll { $env:ProgramData = $script:SavedProgramData }
 
 	#
 	# Fake UDP transport that returns fixture packets

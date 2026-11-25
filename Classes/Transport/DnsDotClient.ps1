@@ -3,6 +3,12 @@
 	[int]    $Port
 	[int]    $TimeoutMs = 5000
 
+	# $true makes a certificate whose revocation status cannot be determined fail the connection (a revoked one always does).
+	[bool]   $RequireRevocationStatus = $false
+
+	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
+	[object] $TlsInfo = $null
+
 	DnsDotClient([string]$server, [int]$port = 853)
 	{
 		$this.Server = $server
@@ -25,11 +31,32 @@
 		return $buf
 	}
 
+	# Flattens the helper's record of the handshake (and the negotiated protocol, when the stream is known) for the result object.
+	hidden [object] DescribeTls([object]$check, [object]$ssl)
+	{
+		$last = $check.Last
+		if ($null -eq $last)
+		{return $null}
+		$protocol = ''
+		if ($null -ne $ssl)
+		{$protocol = [string]$ssl.SslProtocol}
+		return [pscustomobject]@{
+			Subject          = $last.Subject
+			Issuer           = $last.Issuer
+			NotAfter         = $last.NotAfter
+			Protocol         = $protocol
+			RevocationStatus = $last.RevocationStatus
+			RevocationNote   = $last.RevocationNote
+		}
+	}
+
 	[DnsPacket] Query([DnsPacket]$packet)
 	{
 		$queryBytes = $packet.ToArray()
 		$tcp = $null
 		$ssl = $null
+		$check = $null
+		$this.TlsInfo = $null
 
 		try {
 			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
@@ -40,13 +67,15 @@
 			$tcp.ReceiveTimeout = $this.TimeoutMs
 			$tcp.SendTimeout = $this.TimeoutMs
 
-			# No certificate callback: the platform's default validation applies (chain to a trusted root, name
-			# matches $this.Server, not expired). The old callback returned $true for everything, so any
-			# on-path attacker could impersonate the resolver.
-			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream()
+			# The platform's validation decides (chain to a trusted root, name matches $this.Server, not expired); the callback
+			# only adds the revocation policy and records the certificate. TLS 1.2 / 1.3 only, never the system default.
+			$check = New-DnsTlsCertificateCheck
+			$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
+			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream(), $false, $check.SslCallback
 			$ssl.ReadTimeout = $this.TimeoutMs
 			$ssl.WriteTimeout = $this.TimeoutMs
-			$ssl.AuthenticateAsClient($this.Server)
+			$ssl.AuthenticateAsClient($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
+			$this.TlsInfo = $this.DescribeTls($check, $ssl)
 
 			$lenBytes = [BitConverter]::GetBytes([uint16]$queryBytes.Length)
 			if ([BitConverter]::IsLittleEndian)
@@ -70,7 +99,16 @@
 			return [DnsPacket]::Parse($resp)
 		}
 		catch {
-			throw "DoT query failed: $($_.Exception.Message)"
+			$text = Resolve-DnsClientError -Exception $_.Exception
+			if ($null -ne $check)
+			{
+				# A rejected certificate: say why (revoked, status unknown and required, not accepted) and keep what was seen.
+				if ($check.Last)
+				{$this.TlsInfo = $this.DescribeTls($check, $null)}
+				if ($check.FailureReason)
+				{$text = "$($check.FailureReason) ($text)"}
+			}
+			throw "DoT query failed: $text"
 		}
 		finally {
 			if ($null -ne $ssl)

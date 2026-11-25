@@ -15,6 +15,9 @@ The module lives in a folder named after its version, inside a module folder on 
 C:\Program Files\PowerShell\Modules\DnsTools\0.8\
 ```
 
+The module takes its name from its module file (`DnsTools.psm1`), not from the folder it sits in, so a copy in a
+differently named folder imports correctly.
+
 To load the module:
 ```powershell
 Import-Module DnsTools
@@ -49,6 +52,8 @@ Resolve-DnsIterative -Name <domain> -DualStack
 | `-Trace` | Enable trace output for debugging resolution steps |
 | `-DoT` | DNS-over-TLS server address (e.g., "1.1.1.1", "dns.google:853") |
 | `-DoH` | DNS-over-HTTPS endpoint URL (e.g., "https://dns.google/dns-query") |
+| `-DoHTimeoutSeconds` | DoH only: seconds each request may take (1-300, default 10). Applied to every request separately |
+| `-RequireRevocationStatus` | DoT / DoH: also refuse a server certificate whose revocation status cannot be determined (a revoked certificate is always refused) |
 
 **Note**: Use `-Name` for forward lookups and `-Type` to specify the record type. Use `-IPAddr` for reverse (PTR) lookups - the type is automatically set to PTR.
 
@@ -76,9 +81,10 @@ IPSECKEY, and OPENPGPKEY were added in 0.5: RP exposes `MailBox`/`TxtDomain`; IP
 
 ### Root hints and offline resolution
 
-The iterative resolver bootstraps from the root servers. On import, DnsTools fetches the current
-`named.root` from internic over HTTPS (TLS-authenticated) and uses it directly. When that fetch fails
-(offline / blocked) it falls back, in order, to:
+The iterative resolver bootstraps from the root servers. **Importing the module makes no network request**:
+the root list is loaded the first time a query needs it. At that point DnsTools fetches the current
+`named.root` from internic over HTTPS (TLS-authenticated, 30 second timeout) and uses it directly, for the rest of
+the session. When that fetch fails (offline / blocked) it falls back, in order, to:
 
 1. the **shipped baseline** `Helpers\RootHints-Cache.xml` - admin-only, the trusted offline anchor, and
 2. a writable per-user runtime cache at `%LOCALAPPDATA%\DnsTools\RootHints-Cache.xml`, whose addresses are
@@ -199,8 +205,28 @@ records (including the NSEC3 closest-encloser proof for NXDOMAIN) and reports `N
 
 Wildcard-expanded positive answers are accepted only with the signed proof that the exact name does not exist; unsupported signature algorithms (and delegations whose DS uses only an unsupported algorithm or digest type) are treated as unsigned (`Insecure`), as the RFCs require.
 
-Supported signature algorithms: RSA/SHA-1 (5, 7), RSA/SHA-256 (8), RSA/SHA-512 (10), ECDSA P-256 (13), ECDSA P-384 (14) and Ed25519 (15).
+Supported signature algorithms: RSA/SHA-256 (8), RSA/SHA-512 (10), ECDSA P-256 (13), ECDSA P-384 (14) and Ed25519 (15).
 Ed448 (16) is not supported; a zone signed only with it is reported as not validated.
+
+**SHA-1 is not accepted.** RSA/SHA-1 signatures (algorithms 5 and 7) and DS records with digest type 1 (SHA-1) are treated
+like any other unsupported value: they never make an answer `Secure`. A delegation whose only usable DS is SHA-1, or whose
+key signs only with algorithm 5 or 7, is reported `Insecure` (as for an unsupported algorithm); when a zone publishes both a
+SHA-1 and a SHA-256 DS, the SHA-256 one decides. (The NSEC3 hash function is also SHA-1, but that is the fixed hash of the
+NSEC3 specification, not a signature, and is unaffected.)
+
+#### DNSSEC policy settings
+
+These module variables can be changed after import (for example `$DnssecMinRsaBits = 2048`, or inside the module scope with
+`& (Get-Module DnsTools) { $script:DnssecMinRsaBits = 2048 }`):
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `DnssecMinRsaBits` | `1024` | Smallest RSA modulus (bits) accepted when verifying a signature. A smaller key is not used and the answer is `Insecure`, never `Secure`. 1024 is the default because many real zones, including some TLD zone-signing keys, still use it; set 2048 for a stricter policy. |
+| `DnssecClockSkewSeconds` | `30` | Seconds of clock difference tolerated at both ends of a signature's validity period (a signature that starts up to 30 seconds in the future, or ended up to 30 seconds ago, is accepted). |
+| `DnssecMaxNsec3Iterations` | `2500` | Largest NSEC3 iteration count that is hashed; a higher count is not computed and the proof is not accepted. |
+
+Trust anchors read from IANA's `root-anchors.xml` (or a JSON file with `validFrom` / `validUntil` entries) are used only
+inside their validity window: an anchor that is not valid yet (allowing the same clock tolerance) or has expired is skipped.
 
 ### CNAME Chain Resolution
 The resolver automatically follows CNAME chains:
@@ -274,6 +300,27 @@ Resolve-DnsIterative -Name example.com -Type A -DoT "dns.google" -Trace
 
 ## Output Format
 
+### Encrypted transport: certificate details
+
+A DoT or DoH answer carries a `Tls` property (also present when the connection was refused after the certificate was seen):
+
+| `Tls` property | Description |
+|----------------|-------------|
+| `Subject` / `Issuer` | Who the server certificate was issued to, and by which authority (shown in the `-Verbose` output too) |
+| `NotAfter` | When the certificate expires |
+| `Protocol` | Negotiated TLS version (DoT; empty for DoH) |
+| `RevocationStatus` | `Good`, `Unknown` (could not be determined) or `Revoked` / `Rejected` (the connection failed) |
+| `RevocationNote` | Plain-language explanation when the status is not `Good` |
+
+TLS 1.2 is used, and TLS 1.3 where the platform has it (PowerShell 7); SSL 3.0, TLS 1.0 and 1.1 are never used. The server
+certificate is checked for revocation online. A revoked certificate always fails the connection. If the revocation status cannot be
+determined (revocation server unreachable), the connection is allowed, `Tls.RevocationStatus` is `Unknown` and one warning line is
+written; add `-RequireRevocationStatus` to refuse such connections instead. On Windows PowerShell 5.1 the module checks revocation
+itself for the DoH connection (the process-wide .NET `ServicePointManager.CheckCertificateRevocationList` setting is left alone,
+because it would change every other HTTPS request in the session); on PowerShell 7 the same check runs through the HTTP handler's
+certificate callback. If a platform's HTTP handler cannot take a certificate callback, DoH still validates the certificate normally but
+does not check revocation, and the module says so in the catch audit.
+
 ### Standard Output Properties
 
 | Property | Description |
@@ -288,6 +335,10 @@ Resolve-DnsIterative -Name example.com -Type A -DoT "dns.google" -Trace
 | `AnswerCount` | Number of answer records |
 | `Answers` | Array of formatted answer records |
 | `EDNS` | EDNS/OPT information if present |
+
+Names read from DNS answers are shown in master-file presentation format (RFC 4343): a dot inside a label is written `\.`, a
+backslash `\\`, and any byte outside 0x21-0x7E as `\DDD` (decimal), so two different labels never render as the same text.
+Ordinary host names look the same as before.
 
 ### DNS Header Flags
 
@@ -440,7 +491,10 @@ Not all servers respond with EDNS/OPT records. EDNS info appears only when the s
 If using `-DoT` or `-DoH` fails with "Transport error":
 - **Connection refused**: The server may not support DoT/DoH or the port is blocked
 - **SSL/TLS error**: Certificate validation issues (DoT). The server's certificate must chain to a trusted root and match the name
-  or IP address you gave; there is no option to skip the check. Connect, read and write time out after 5 seconds
+  or IP address you gave; there is no option to skip the check. A certificate reported as revoked is refused (and so is one whose
+  revocation status is unknown when `-RequireRevocationStatus` is used); the message says which. Connect, read and write time out after
+  5 seconds for DoT; each DoH request times out after 10 seconds unless `-DoHTimeoutSeconds` says otherwise. The underlying error text
+  (not just "one or more errors occurred") is shown
 - **HTTP error**: Invalid endpoint URL or server error (DoH). "requires HTTP/2" on Windows PowerShell 5.1 means the endpoint
   (for example Quad9) only speaks HTTP/2: run under PowerShell 7+ or use DoT
 - Verify the server address/URL is correct
@@ -475,6 +529,14 @@ Show-MyCatchAuditSummary            # grouped summary
 
 Caught errors a non-elevated session cannot save are kept in a spill folder under `%ProgramData%\CatchAudit` and imported by an elevated `Get-MyCatchAuditLog` or a module deploy.
 
+```powershell
+Get-MyCatchAuditLog -Persisted     # saved entries plus the spilled entries this account can read (ImportState = 'pending import')
+Get-MyCatchAuditLog -ImportSpill   # asks once, in an interactive console only, whether to import the spilled entries now
+Show-MyCatchAuditSummary -ImportSpill
+```
+
+`-ImportSpill` never runs on its own: nothing prompts or elevates on module import or in a non-interactive run. On a yes it starts one elevated PowerShell (a Windows administrator approval prompt appears) that imports the entries into the saved log. The module must be installed in an admin-only location (for example under Program Files) for this to run; from a user-writable folder the import is refused with a message.
+
 The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help <command> -Full` for the options.
 
 ## Version History
@@ -484,6 +546,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
   several trust anchors per zone; NXDOMAIN/NODATA returned as answers; CNAME and nameserver loop limits; glue accepted only for named
   nameservers; UDP replies matched to the query, cryptographic query IDs and TCP retry on truncation; IPv6 servers work; DoT certificate
   validation, timeouts and EOF handling; DoH timeout; DualStack merges more reliably. See CHANGELOG.md.
+- **0.8 amended 2026-11-24**: SHA-1 (algorithms 5 and 7, DS digest type 1) no longer accepted, minimum RSA key size (1024 bits by default), 30 seconds of clock skew, revocation checking and TLS 1.2/1.3 only for DoT and DoH, per-request DoH timeout, no network request at import. See CHANGELOG.md.
 - **0.7**: Cleaned-up function names (see CHANGELOG.md), function tracing, catch-audit log.
 - **0.4**: Iterative resolution, DNSSEC validation, DualStack support, CNAME chain following, PTR support with -IPAddr, DNS-over-TLS (DoT) and DNS-over-HTTPS (DoH).
 

@@ -43,7 +43,7 @@
 		return $Private:Zones
 	}
 
-	$Private:Labels = $Private:Fqdn.Split('.')
+	$Private:Labels = [DnsBinaryWriter]::SplitName($Private:Fqdn)
 	for ($Private:i = $Private:Labels.Count - 1; $Private:i -ge 0; $Private:i--) {
 		$Private:Zones += (($Private:Labels[$Private:i..($Private:Labels.Count - 1)] -join '.') + '.')
 	}

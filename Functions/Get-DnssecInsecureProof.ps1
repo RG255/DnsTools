@@ -34,7 +34,7 @@
 		[Parameter(Mandatory)]
 		[string]$Name,
 
-		[string[]]$RootServers = $script:RootServerAddresses,
+		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
 		[hashtable]$Cache = @{}
 	)
@@ -43,7 +43,7 @@
 
 	try
 	{
-		$labels = $Name.Trim().TrimEnd('.').ToLower().Split('.')
+		$labels = [DnsBinaryWriter]::SplitName($Name.Trim().ToLower())
 
 		$rootTrust = Get-DnssecTrustedKey -Zone '.' -RootServers $RootServers -Cache $Cache
 		if ($rootTrust.Status -ne 'Secure')

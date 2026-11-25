@@ -44,6 +44,14 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
+	if (-not (Test-DnssecNsec3IterationLimit -Iterations $Iterations))
+	{
+		return [pscustomobject]@{
+			Nodata = $false
+			Reason = "NSEC3 iterations $Iterations exceed the $([int]$script:DnssecMaxNsec3Iterations) limit"
+		}
+	}
+
 	$queryCanon = $QueryName.ToLower().TrimEnd('.')
 
 	# 1. Closest Encloser

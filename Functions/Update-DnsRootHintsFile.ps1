@@ -5,8 +5,9 @@
 		Refreshes the protected (admin-only) root-hints baseline from named.root, elevating once.
 
 		.DESCRIPTION
-		The iterative resolver bootstraps from RootServerAddresses, loaded at import from a live, TLS-verified
-		fetch of named.root (it falls back to the shipped baseline when offline). This command updates that
+		The iterative resolver bootstraps from RootServerAddresses, loaded the first time they are needed (importing the
+		module makes no network request) from a live, TLS-verified fetch of named.root (it falls back to the shipped
+		baseline when offline). This command updates that
 		baseline in the deployed module folder(s). Those folders are admin-only, so it elevates once
 		(Start-Process -Verb RunAs) to run Helpers\Update-RootHintsBaseline.ps1 from the deployed module
 		folder. That script downloads named.root itself over HTTPS, checks every name and address, and writes

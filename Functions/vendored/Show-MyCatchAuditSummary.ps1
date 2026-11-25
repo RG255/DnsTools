@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditSummary.ps1 by Sync-SharedUtilities [SHA256 FAFFF016DF6941E07E39AB81B862F8EB004408B47597424F336B7C2F2C0AF171] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditSummary.ps1 by Sync-SharedUtilities [SHA256 0E9A26C5B04E323BAFFA369777483C90B5710C30D94F3001ECF5901DC6653EAE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Show-MyCatchAuditSummary
 {
 	<#
@@ -28,6 +28,15 @@ Function Show-MyCatchAuditSummary
 		imported (Origin=Spill). When it runs NON-elevated it imports nothing and says how many are pending import
 		and how to import them. Both modes end with that pending line when anything is waiting.
 
+		2026-11-24: -Persisted also lists, read-only, the pending spill entries this account can read (marked
+		ImportState='pending import'; nothing is imported or written) and the pending line says how many are waiting,
+		how many this account can read and how many spill files belong to other accounts. A non-elevated run never
+		elevates or prompts by itself.
+
+		.PARAMETER ImportSpill
+		Opt-in, passed to Get-MyCatchAuditLog: in an interactive console, asks once whether to import the pending
+		entries now (needs administrator approval; default No). See Get-MyCatchAuditLog.
+
 		.PARAMETER Clear
 		Default (in-memory) mode only: also empties the log after reporting it. No effect combined with
 		-Persisted - see Get-MyCatchAuditLog -Persisted's own doc for why persisted entries are removed
@@ -52,20 +61,29 @@ Function Show-MyCatchAuditSummary
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '',
 		Justification = 'Deliberately process-wide, not per-module - reads the shared drop counters Write-MyCatchAudit maintains for every module in the process (see Write-MyCatchAudit''s own DESCRIPTION).')]
 	[CmdletBinding()]
-	Param ([Switch]$Clear, [Switch]$Persisted)
+	Param ([Switch]$Clear, [Switch]$Persisted, [Switch]$ImportSpill)
 
+	# Strict-mode safe: create the counters read below (as $null) when nothing was ever dropped, since an unset global throws under Set-StrictMode.
+	ForEach ($GlobalName in @('MyCatchAuditLogDropped', 'MyCatchAuditUnpersistedDropped', 'MyCatchAuditSpillDropped'))
+	{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 	$Private:_logDropped = [Int]$Global:MyCatchAuditLogDropped
-	# Get-MyCatchAuditLog imports the spill files first when this process is elevated. Whatever is STILL waiting in the
-	# spill folder afterwards (a non-elevated caller, or an import that failed) is reported as pending (2026-11-08).
+	# Get-MyCatchAuditLog imports the spill files first when this process is elevated, and with -ImportSpill offers the
+	# elevated import. Whatever is STILL waiting in the spill folder afterwards (a non-elevated caller, or an import that
+	# failed) is reported as pending (2026-11-08); -Persisted also lists the entries this account can read (2026-11-24).
 	# @(...) so a single entry is still an array: Windows PowerShell 5.1 unrolls a one-element result, and then .Count is $null.
-	$Private:_log = @(If ($Persisted) { Get-MyCatchAuditLog -Persisted } Else { Get-MyCatchAuditLog -Clear:$Clear })
+	$Private:_log = @(If ($Persisted) { Get-MyCatchAuditLog -Persisted -ImportSpill:$ImportSpill } Else { Get-MyCatchAuditLog -Clear:$Clear -ImportSpill:$ImportSpill })
 	$Private:_spillPending = 0
+	$Private:_spillHidden = 0
 	If (Get-Command -Name Read-MyCatchAuditSpill -CommandType Function -ErrorAction SilentlyContinue)
-	{ $Private:_spillPending = @((Read-MyCatchAuditSpill).Entries).Count }
-	$Private:_spillNote = ('  NOTE: {0} entr(ies) saved by sessions that could not write the persisted log are pending import from the spill folder; run Get-MyCatchAuditLog from an elevated window (or deploy the modules) to import them.' -f $Private:_spillPending)
+	{
+		$Private:_spillRead = Read-MyCatchAuditSpill
+		$Private:_spillPending = @($Private:_spillRead.Entries).Count
+		$Private:_spillHidden = [Int]$Private:_spillRead.HiddenFiles
+	}
+	$Private:_spillNote = ('  NOTE: {0} entr(ies) saved by sessions that could not write the persisted log are pending import from the spill folder (this account can read {0}{1}); run Get-MyCatchAuditLog -ImportSpill (asks once, needs administrator approval) or Get-MyCatchAuditLog from an elevated window (or deploy the modules) to import them.' -f $Private:_spillPending, $(If ($Private:_spillHidden -gt 0) { ", {0} more spill file(s) of other accounts cannot be read" -f $Private:_spillHidden } Else { '' }))
 	If (-not $Private:_log -or $Private:_log.Count -eq 0)
 	{
-		If ($Private:_spillPending -gt 0) { Write-Output -InputObject $Private:_spillNote }
+		If ($Private:_spillPending -gt 0 -or $Private:_spillHidden -gt 0) { Write-Output -InputObject $Private:_spillNote }
 		return
 	}
 
@@ -100,11 +118,14 @@ Function Show-MyCatchAuditSummary
 	}
 	If ($Persisted)
 	{
-		$Private:_imported = @($Private:_log | Where-Object { $_.Origin -eq 'Spill' }).Count
+		$Private:_imported = @($Private:_log | Where-Object { $_.PSObject.Properties['Origin'] -and $_.Origin -eq 'Spill' -and -not ($_.PSObject.Properties['ImportState'] -and $_.ImportState -eq 'pending import') }).Count
 		If ($Private:_imported -gt 0)
 		{ Write-Output -InputObject ('  NOTE: {0} of these were imported from spill files (Origin=Spill: saved by a session that could not write this log; SpillOwner names the account that owned the file).' -f $Private:_imported) }
+		$Private:_shownPending = @($Private:_log | Where-Object { $_.PSObject.Properties['ImportState'] -and $_.ImportState -eq 'pending import' }).Count
+		If ($Private:_shownPending -gt 0)
+		{ Write-Output -InputObject ('  NOTE: {0} of these are NOT in the persisted log yet: read-only view of pending spill entries (ImportState=pending import); nothing was imported.' -f $Private:_shownPending) }
 	}
-	If ($Private:_spillPending -gt 0) { Write-Output -InputObject $Private:_spillNote }
+	If ($Private:_spillPending -gt 0 -or $Private:_spillHidden -gt 0) { Write-Output -InputObject $Private:_spillNote }
 	If ($Persisted)
 	{ Write-Output -InputObject 'Run Get-MyCatchAuditLog -Persisted for full detail, Invoke-MyCatchAuditTriage to resolve individually, or Clear-MyCatchAuditLog to archive all of it.' }
 	Else

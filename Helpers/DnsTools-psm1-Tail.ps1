@@ -3,7 +3,9 @@
 # ============================================================
 
 $ModuleScriptRoot = $PSScriptRoot
-$ModuleName       = (Split-Path -Path (Split-Path -Path $ModuleScriptRoot -Parent) -Leaf)
+# The name comes from this module file (DnsTools.psm1), not from the folder it sits in, so a clone in a folder with
+# another name or a flat layout (no version folder) still resolves DnsTools.psd1 and the right variable/log names.
+$ModuleName       = [System.IO.Path]::GetFileNameWithoutExtension($(if ($PSCommandPath) { $PSCommandPath } else { $MyInvocation.MyCommand.Path }))
 $PSD1Path         = Join-Path -Path $ModuleScriptRoot -ChildPath ('{0}.psd1' -f $ModuleName)
 
 # ============================================================
@@ -188,10 +190,11 @@ try
 
 	$PSD1Data = Get-Psd1Data -PathToPsd1file ('{0}' -f $PSD1Path)
 
-	# Root-hints session state (populated by Helpers\Get-RootHints.ps1 during Publish-MyEnvironment;
-	# initialised here so it is always defined under Set-StrictMode).
+	# Root-hints session state (populated on first use by Get-DnsRootServerAddress via Helpers\Get-RootHints.ps1;
+	# initialised here so it is always defined under Set-StrictMode). Import itself makes no network request.
 	$script:DnsRootHintsVerified        = $null
 	$script:DnsRootHintsBaselineDiffers = $false
+	$script:DnsRootHintsLoadAttempted   = $false
 
 	Publish-MyEnvironment
 
@@ -238,7 +241,8 @@ try
 			Publish-MyEnvironment -Option 'Windows'
 			$VarDefFiles = @($PSD1Data.PrivateData.ModuleVars['Windows'].Values)
 			$Exclude = @('Define-CustomXML|{0}$' -f $StrExtZip)
-			$WinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\*.ps1') |
+			# Vendored Windows-only shared utilities (the admin-only path checks) sit in FunctionsWindows\vendored.
+			$WinFunctions = (@(Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\*.ps1')) + @(Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsWindows\vendored\*.ps1') -ErrorAction SilentlyContinue)) |
 				Where-Object {$_.Name -inotmatch $Exclude -and $_.Name -notin $VarDefFiles}
 
 			foreach ($Item in $WinFunctions)
@@ -320,12 +324,6 @@ try
 		{throw 'Operating System Unknown'}
 	}
 
-	# Root hints: if the verified set loaded at import differs from the trusted baseline, briefly offer to
-	# persist it. Fully isolated - a prompt or elevation failure must never break module import.
-	try
-	{Invoke-RootHintsBaselineOffer}
-	catch
-	{Write-Verbose -Message ('Root-hints baseline offer skipped: {0}' -f $_.Exception.Message)}
 }
 catch
 {

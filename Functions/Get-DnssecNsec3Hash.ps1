@@ -39,14 +39,18 @@
 	if ($Algorithm -ne 1)
 	{throw "Get-DnssecNsec3Hash: Only algorithm 1 (SHA-1) is supported (got $Algorithm)."}
 
+	# The shared ceiling is enforced here too, so no caller (including the standalone NXDOMAIN / NODATA proofs) can request unbounded work.
+	if (-not (Test-DnssecNsec3IterationLimit -Iterations $Iterations))
+	{throw "Get-DnssecNsec3Hash: NSEC3 iteration count $Iterations is outside the allowed range 0..$([int]$script:DnssecMaxNsec3Iterations)."}
+
 	# Canonicalize owner name: lowercase, FQDN, no trailing dot in wire labels
-	$labels = $name.TrimEnd('.').ToLower().Split('.')
+	$labels = [DnsBinaryWriter]::SplitName($name)
 
 	# Convert labels to wire format: <len><label>...<0>
 	$nameBytesList = [System.Collections.Generic.List[byte]]::new()
 	foreach ($label in $labels)
 	{
-		$bytes = [System.Text.Encoding]::ASCII.GetBytes($label)
+		$bytes = [DnsBinaryWriter]::LabelBytes([string]$label)
 		[void]$nameBytesList.Add([byte]$bytes.Length)
 		[void]$nameBytesList.AddRange($bytes)
 	}

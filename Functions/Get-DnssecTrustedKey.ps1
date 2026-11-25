@@ -44,7 +44,7 @@
 		[AllowEmptyString()]
 		[string]$Zone,
 
-		[string[]]$RootServers = $script:RootServerAddresses,
+		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
 		[hashtable]$Cache = @{}
 	)
@@ -161,7 +161,7 @@ function Get-DnssecChildTrust
 
 	try
 	{
-		$labels = $Bare.Split('.')
+		$labels = [DnsBinaryWriter]::SplitName($Bare)
 		# The parent is the ENCLOSING ZONE, found by walking up to the first name that owns an SOA - not simply the name with one label
 		# removed (that is wrong where an intermediate label is not a zone cut, and its DS lookup would return NODATA).
 		$parent = '.'
@@ -209,7 +209,7 @@ function Get-DnssecChildTrust
 				$d -is [DnsDsRecord] -and $d.DigestType -ne 0 -and (Test-DnssecAlgorithmSupported -Algorithm ([int]$d.Algorithm)) -and (Test-DnssecAlgorithmSupported -DigestType ([int]$d.DigestType))
 			})
 		if ($usableDs.Count -eq 0)
-		{return New-DnssecTrustResult 'Insecure' "All DS records for '$CacheKey' use an unsupported algorithm or digest type; treated as an unsigned delegation (RFC 4035 section 5.2)" @() $dsRecords}
+		{return New-DnssecTrustResult 'Insecure' "All DS records for '$CacheKey' use an unsupported algorithm or digest type (RSA/SHA-1 and DS digest type 1 are not accepted); treated as an unsigned delegation (RFC 4035 section 5.2)" @() $dsRecords}
 
 		$keyResult = Resolve-DnsIterative -Name $Bare -Type 48 -RootServers $RootServers -Raw
 		if ($keyResult.Status -ne 'Final')

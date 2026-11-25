@@ -90,9 +90,11 @@
 		# Only include valid (not revoked) anchors
 		# GetAttribute, not dot access: validUntil is an XML ATTRIBUTE that is absent on the current anchors, and
 		# dot access to a missing attribute throws under Set-StrictMode (0.8 fix - the update never completed).
+		# validFrom and validUntil are both read: an anchor that is not valid yet, or has expired, is not used.
+		$validFrom = $keyDigest.GetAttribute('validFrom')
 		$validUntil = $keyDigest.GetAttribute('validUntil')
-		if ($validUntil -and ([datetime]$validUntil -lt [datetime]::UtcNow)) {
-			Write-Verbose "Skipping expired anchor KeyTag $($keyDigest.KeyTag)"
+		if (-not (Test-DnssecTrustAnchorWindow -ValidFrom $validFrom -ValidUntil $validUntil)) {
+			Write-Verbose "Skipping anchor KeyTag $($keyDigest.KeyTag): outside its validity window (validFrom '$validFrom', validUntil '$validUntil')"
 			continue
 		}
 

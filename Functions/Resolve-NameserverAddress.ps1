@@ -86,7 +86,7 @@
 					$bytes = Invoke-DnsUdpQuery -server $server -query $query
 					$resp  = ConvertFrom-DnsPacket -packet $bytes
 
-					Write-Verbose -Message "Received response: Q=$($resp.Questions[0].Name) AUTH=$($resp.Authority.Count)"
+					Write-Verbose -Message "Received response: Q=$($resp.Questions[0].Name) AUTH=$(@($resp.Authority).Count)"
 
 					# 0.8: accept an address only for the name asked about or a name reached from it through CNAMEs in
 					# this same answer; an A/AAAA for any other owner is ignored (it was accepted for any owner).
@@ -143,17 +143,17 @@
 				# -------------------------
 				# NS referrals
 				# -------------------------
-				$nsRecords = $resp.Authority | Where-Object { $_.Type -eq 2 }
+				$nsRecords = @($resp.Authority | Where-Object { $_.Type -eq 2 })
 				if ($nsRecords.Count -eq 0) { continue }
 
-				$nsNames = $nsRecords |
-					ForEach-Object {
-						if ($_.RDataObject -and $_.RDataObject.NsName) {
-							$_.RDataObject.NsName
-						}
-					} |
-					Where-Object { $_ } |
-					Sort-Object -Unique
+				$nsNames = @($nsRecords |
+						ForEach-Object {
+							if ($_.RDataObject -and $_.RDataObject.NsName) {
+								$_.RDataObject.NsName
+							}
+						} |
+						Where-Object { $_ } |
+						Sort-Object -Unique)
 
 				if ($nsNames.Count -eq 0) { continue }
 

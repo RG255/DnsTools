@@ -58,7 +58,7 @@
 
 		[int]$QueryType = 0,
 
-		[string[]]$RootServers = $script:RootServerAddresses
+		[string[]]$RootServers = (Get-DnsRootServerAddress)
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -212,7 +212,7 @@
 				# A wildcard-synthesised answer is only trustworthy with the signed proof that the exact name does not exist.
 				# The RRSIG Labels field never counts a leading '*', so a signed RRset whose owner IS the wildcard (*.example.com,
 				# queried directly) has Labels = labels - 1 yet is not an expansion.
-				$ownerLabelList = @($owner.Split('.') | Where-Object -FilterScript { $_ -ne '' })
+				$ownerLabelList = @([DnsBinaryWriter]::SplitName($owner) | Where-Object -FilterScript { $_ -ne '' })
 				$ownerLabelCount = $ownerLabelList.Count
 				if ($ownerLabelCount -gt 0 -and $ownerLabelList[0] -eq '*')
 				{$ownerLabelCount--}

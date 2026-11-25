@@ -4,6 +4,14 @@ InModuleScope DnsTools {
 
 	Describe 'Bootstrap Resolver' {
 
+		BeforeAll {
+			# Resolver catch paths write to the catch audit under ProgramData: keep this suite out of the real folder.
+			$script:SavedProgramData = $env:ProgramData
+			$env:ProgramData = Join-Path -Path $TestDrive -ChildPath 'ProgramData'
+			$null = New-Item -ItemType Directory -Path $env:ProgramData -Force
+		}
+		AfterAll { $env:ProgramData = $script:SavedProgramData }
+
 		It 'Resolves NS names using glue' {
 			$bytes = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/referral-with-glue.bin")
 

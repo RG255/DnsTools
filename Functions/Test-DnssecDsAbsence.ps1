@@ -79,8 +79,8 @@
 		[byte[]]$salt = @($params.Salt)
 		if ($alg -ne 1)
 		{return [pscustomobject]@{ Proven = $false; Reason = "NSEC3 hash algorithm $alg is not supported" }}
-		if ($iter -gt 2500)
-		{return [pscustomobject]@{ Proven = $false; Reason = "NSEC3 iterations $iter exceed the 2500 limit (RFC 9276 guidance)" }}
+		if (-not (Test-DnssecNsec3IterationLimit -Iterations $iter))
+		{return [pscustomobject]@{ Proven = $false; Reason = "NSEC3 iterations $iter exceed the $([int]$script:DnssecMaxNsec3Iterations) limit (RFC 9276 guidance)" }}
 
 		$hash = Get-DnssecNsec3Hash -name ($bare + '.') -Algorithm $alg -Iterations $iter -salt $salt
 		$hashHex = [BitConverter]::ToString($hash)

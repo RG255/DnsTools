@@ -220,10 +220,12 @@ InModuleScope DnsTools {
 		Context "Algorithm support table" {
 
 			It "knows which signature algorithms and DS digest types it can handle" {
-				foreach ($alg in 5, 7, 8, 10, 13, 14, 15) { Test-DnssecAlgorithmSupported -Algorithm $alg | Should -BeTrue }
-				foreach ($alg in 1, 3, 12, 16) { Test-DnssecAlgorithmSupported -Algorithm $alg | Should -BeFalse }
-				foreach ($d in 1, 2, 4) { Test-DnssecAlgorithmSupported -DigestType $d | Should -BeTrue }
-				foreach ($d in 0, 3, 99) { Test-DnssecAlgorithmSupported -DigestType $d | Should -BeFalse }
+				foreach ($alg in 8, 10, 13, 14, 15) { Test-DnssecAlgorithmSupported -Algorithm $alg | Should -BeTrue }
+				# 5 and 7 are RSA/SHA-1: not accepted.
+				foreach ($alg in 1, 3, 5, 7, 12, 16) { Test-DnssecAlgorithmSupported -Algorithm $alg | Should -BeFalse }
+				foreach ($d in 2, 4) { Test-DnssecAlgorithmSupported -DigestType $d | Should -BeTrue }
+				# 1 is SHA-1: not accepted.
+				foreach ($d in 0, 1, 3, 99) { Test-DnssecAlgorithmSupported -DigestType $d | Should -BeFalse }
 			}
 		}
 

@@ -28,30 +28,14 @@
 
 	foreach ($dsObj in $DsRrset)
 	{
-		$ds = $dsObj.RDataObject
-		$match = $false
-
-		foreach ($keyObj in $DnskeyRrset)
-		{
-			$Dnskey = $keyObj.RDataObject
-
-			if ($Dnskey.KeyTag -ne $ds.KeyTag)
-			{continue}
-			if ($Dnskey.Algorithm -ne $ds.Algorithm)
-			{continue}
-
-			$digest = Get-DnssecKeyDigest -OwnerName $ChildZoneName -Dnskey $Dnskey -DigestType $ds.DigestType
-
-			if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$digest, [byte[]]$ds.Digest))
-			{
-				$match = $true
-				break
-			}
-		}
+		# Same rules as the trust walk (Get-DnssecDsMatchedKey): a matching key tag and algorithm, a zone key with
+		# protocol 3 that is not revoked, and a digest of a supported type. An unsupported digest type (0, SHA-1, unknown)
+		# is simply "no match" for that DS record; it never throws and never stops the other DS records matching.
+		$matchedKeys = @(Get-DnssecDsMatchedKey -DsRecords @($dsObj) -DnskeyRecords @($DnskeyRrset) -Zone $ChildZoneName)
 
 		$results += [pscustomobject]@{
-			DsRecord = $ds
-			Valid    = $match
+			DsRecord = $dsObj.RDataObject
+			Valid    = ($matchedKeys.Count -gt 0)
 		}
 	}
 

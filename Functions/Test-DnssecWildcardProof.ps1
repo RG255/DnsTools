@@ -64,7 +64,7 @@
 		# The NEXT CLOSER name: the owner trimmed to LabelCount + 1 labels (RFC 4035 5.3.4). The proof must cover THAT name, not the
 		# whole owner: if an intermediate name between the wildcard's parent and the owner exists, no wildcard applies, yet an
 		# NSEC covering the full owner would still pass.
-		$ownerLabels = @($name.Split('.') | Where-Object -FilterScript { $_ -ne '' })
+		$ownerLabels = @([DnsBinaryWriter]::SplitName($name) | Where-Object -FilterScript { $_ -ne '' })
 		if ($ownerLabels.Count -le $LabelCount)
 		{return [pscustomobject]@{ Proven = $false; Reason = 'The owner has no more labels than the RRSIG Labels field' }}
 		$nextCloserName = ($ownerLabels[($ownerLabels.Count - $LabelCount - 1)..($ownerLabels.Count - 1)] -join '.')
@@ -82,11 +82,11 @@
 		{return [pscustomobject]@{ Proven = $false; Reason = 'No NSEC/NSEC3 record in the response' }}
 
 		$params = $nsec3[0].RDataObject
-		if ([int]$params.HashAlgorithm -ne 1 -or [int]$params.Iterations -gt 2500)
+		if ([int]$params.HashAlgorithm -ne 1 -or -not (Test-DnssecNsec3IterationLimit -Iterations ([int]$params.Iterations)))
 		{return [pscustomobject]@{ Proven = $false; Reason = 'NSEC3 parameters are not supported' }}
 		[byte[]]$salt = @($params.Salt)
 
-		$labels = @($name.Split('.'))
+		$labels = @([DnsBinaryWriter]::SplitName($name))
 		if ($labels.Count -le $LabelCount)
 		{return [pscustomobject]@{ Proven = $false; Reason = 'The owner has no more labels than the RRSIG Labels field' }}
 		$nextCloser = ($labels[($labels.Count - $LabelCount - 1)..($labels.Count - 1)] -join '.')

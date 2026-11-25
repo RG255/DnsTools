@@ -46,7 +46,7 @@ Describe 'DnsTools loader - variable creation failure' {
 	It 'a normal import succeeds and exports the full command and variable sets' {
 		$psd1 = New-Fixture -Name 'ok'
 		$r = Invoke-ChildImport -Psd1 $psd1
-		$r.Output | Should -Match 'RESULT cmds=35 vars=64'
+		$r.Output | Should -Match 'RESULT cmds=35 vars=67'
 	}
 
 	It 'a variable that cannot be created fails the import with a message naming the module and the variable' {
@@ -61,7 +61,7 @@ Describe 'DnsTools loader - variable creation failure' {
 	It 'the per-variable info message prints when the flag is on and is silent when it is off' {
 		$on  = Invoke-ChildImport -Psd1 (New-Fixture -Name 'info-on' -InfoOn)
 		$off = Invoke-ChildImport -Psd1 (New-Fixture -Name 'info-off')
-		$on.Output  | Should -Match 'RESULT cmds=35 vars=64'
+		$on.Output  | Should -Match 'RESULT cmds=35 vars=67'
 		$on.Output  | Should -Match 'Variable:\[\w+\] created Value:'
 		$off.Output | Should -Not -Match 'created Value:'
 	}

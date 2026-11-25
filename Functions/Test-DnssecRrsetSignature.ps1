@@ -12,7 +12,10 @@
 		- the RRSIG signer name is the expected zone (so a signature from an unrelated zone is not accepted);
 		- EVERY trusted key with a matching tag and algorithm is tried, not just the first (key tags collide);
 		- the key is a zone key, protocol 3, not revoked;
-		- an unsupported algorithm or a malformed key counts as a failed attempt, never as success.
+		- an unsupported algorithm (RSA/SHA-1 included) or a malformed key counts as a failed attempt, never as success;
+		- an RSA key smaller than the DnssecMinRsaBits setting is not used and, like an unsupported algorithm, makes the
+		  result Unsupported (callers report Insecure, never Secure);
+		- the key-tag collision loop is bounded (8 keys per RRSIG, 64 signature checks per call).
 
 		.PARAMETER Rrset
 		The resource records being verified (one name, one type).
@@ -58,7 +61,10 @@
 		$reasons = New-Object -TypeName System.Collections.Generic.List[string]
 		$considered = 0
 		$verdicts = 0       # attempts that produced a real answer (valid or invalid)
-		$unsupported = 0    # RRSIGs whose algorithm this module cannot verify
+		$unsupported = 0    # RRSIGs whose algorithm this module cannot verify, or whose RSA key is below the minimum size
+		$attempts = 0       # signature checks actually run
+		$maxCandidatesPerSig = 8
+		$maxAttempts = 64
 
 		foreach ($sigRr in $Rrsigs)
 		{
@@ -97,8 +103,31 @@
 				continue
 			}
 
+			# Ceiling on the key-tag collision loop: a packet full of RRSIGs and same-tag keys must not turn into unbounded RSA/ECDSA work.
+			if ($candidates.Count -gt $maxCandidatesPerSig)
+			{
+				$reasons.Add("RRSIG key tag $($sig.KeyTag): $($candidates.Count) trusted keys share this tag and algorithm; only the first $maxCandidatesPerSig are tried")
+				$candidates = @($candidates | Select-Object -First $maxCandidatesPerSig)
+			}
+
 			foreach ($candidate in $candidates)
 			{
+				if ($attempts -ge $maxAttempts)
+				{
+					$reasons.Add("verification limit of $maxAttempts signature checks reached")
+					break
+				}
+
+				# A key below the DnssecMinRsaBits setting is not used; like an unsupported algorithm this makes the answer
+				# Insecure (never Secure).
+				if ($sig.Algorithm -in 8, 10 -and (Get-DnssecRsaKeyBit -PublicKey ([byte[]]$candidate.RDataObject.PublicKey)) -lt [int]$script:DnssecMinRsaBits)
+				{
+					$unsupported++
+					$reasons.Add("RRSIG key tag $($sig.KeyTag): RSA key is smaller than the $([int]$script:DnssecMinRsaBits)-bit minimum")
+					continue
+				}
+
+				$attempts++
 				try
 				{
 					$check = Test-DnssecRrsig -Rrsig $sig -Rrset $Rrset -DnskeyRrset @($candidate)

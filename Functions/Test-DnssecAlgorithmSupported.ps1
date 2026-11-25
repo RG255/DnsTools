@@ -9,8 +9,11 @@
 		(or the DS digest type) of a signed delegation must treat that zone as UNSIGNED, not as bogus. Callers use this
 		to tell "cannot verify" apart from "verified and wrong".
 
-		Signature algorithms: 5, 7 (RSA/SHA-1), 8 (RSA/SHA-256), 10 (RSA/SHA-512), 13 (ECDSA P-256), 14 (ECDSA P-384),
-		15 (Ed25519). DS digest types: 1 (SHA-1), 2 (SHA-256), 4 (SHA-384).
+		Signature algorithms: 8 (RSA/SHA-256), 10 (RSA/SHA-512), 13 (ECDSA P-256), 14 (ECDSA P-384), 15 (Ed25519).
+		DS digest types: 2 (SHA-256), 4 (SHA-384).
+
+		SHA-1 is deliberately NOT accepted: RSA/SHA-1 signatures (algorithms 5 and 7) and DS digest type 1 are treated like any
+		other unsupported value, so a zone whose only usable material is SHA-1 is reported Insecure, never Secure.
 
 		.PARAMETER Algorithm
 		A DNSSEC signature algorithm number.
@@ -34,7 +37,7 @@
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
 	if ($PSCmdlet.ParameterSetName -eq 'Digest')
-	{return ($DigestType -in 1, 2, 4)}
+	{return ($DigestType -in 2, 4)}
 
-	return ($Algorithm -in 5, 7, 8, 10, 13, 14, 15)
+	return ($Algorithm -in 8, 10, 13, 14, 15)
 }

@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-MyCatchAuditTriage.ps1 by Sync-SharedUtilities [SHA256 E95B2C644DDCAE5AA2FB254D40A07D5003E70B7FB711FA2F5E4F5A5124F93867] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-MyCatchAuditTriage.ps1 by Sync-SharedUtilities [SHA256 03F51C156C55E639AF9F3414ADE9DC4AFBA91C044936F2E7BE54D910E5DB7126] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Invoke-MyCatchAuditTriage
 {
 	<#
@@ -42,7 +42,8 @@ Function Invoke-MyCatchAuditTriage
 	Param ()
 
 	# Get-MyCatchAuditLog -Persisted imports the spill files first when this process is elevated (2026-11-08).
-	$Private:_all = @(Get-MyCatchAuditLog -Persisted)
+	# Entries still pending import (ImportState) are not in the persisted file, so they cannot be resolved here; left out.
+	$Private:_all = @(Get-MyCatchAuditLog -Persisted | Where-Object { -not ($_.PSObject.Properties['ImportState'] -and $_.ImportState -eq 'pending import') })
 	If ($Private:_all.Count -eq 0)
 	{ Write-Output -InputObject 'Invoke-MyCatchAuditTriage: the persisted log is empty - nothing to triage.'; return }
 

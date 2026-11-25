@@ -44,6 +44,16 @@
 		if (-not $anchor.DigestHex)
 		{continue}
 
+		# Optional validFrom / validUntil on an entry: one that is not valid yet (or expired) is not loaded.
+		$from = $null
+		$until = $null
+		if ($anchor.PSObject.Properties['validFrom'])
+		{$from = $anchor.validFrom}
+		if ($anchor.PSObject.Properties['validUntil'])
+		{$until = $anchor.validUntil}
+		if (-not (Test-DnssecTrustAnchorWindow -ValidFrom $from -ValidUntil $until))
+		{continue}
+
 		# Normalize zone name
 		$Zone = $anchor.Zone.Trim().ToLower()
 		if ($Zone -eq '')

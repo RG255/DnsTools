@@ -7,10 +7,10 @@
 		.DESCRIPTION
 		Cryptographically verifies that an RRSIG signature is valid for the given RRset using the specified DNSKEY.
 
-		Algorithms: 5 and 7 (RSA/SHA-1), 8 (RSA/SHA-256), 10 (RSA/SHA-512), 13 (ECDSA P-256/SHA-256) and 14 (ECDSA
-		P-384/SHA-384). 0.8 added 5, 7, 10 and 14. Ed25519/Ed448 (15, 16) are not available in the .NET versions
-		this module supports and still throw "Unsupported DNSSEC algorithm" (callers count that as a failed
-		verification, never as success). A malformed key (bad lengths) throws as well.
+		Algorithms: 8 (RSA/SHA-256), 10 (RSA/SHA-512), 13 (ECDSA P-256/SHA-256), 14 (ECDSA P-384/SHA-384) and 15
+		(Ed25519). RSA/SHA-1 (5 and 7) is not accepted and throws "Unsupported DNSSEC algorithm", as does Ed448 (16)
+		(callers count that as a failed verification, never as success). A malformed key (bad lengths) throws as well,
+		and so does an RSA key smaller than the DnssecMinRsaBits module setting (default 1024 bits).
 
 		.PARAMETER SignedData
 		The signed data (already computed from the RRset).
@@ -31,12 +31,14 @@
 
 	$algorithm = [int]$Dnskey.Algorithm
 
-	if ($algorithm -in 5, 7, 8, 10)
+	# RSA/SHA-1 is not accepted: a SHA-1 signature is refused here, whatever key made it.
+	if ($algorithm -in 5, 7)
+	{throw "Unsupported DNSSEC algorithm: $algorithm (RSA/SHA-1 is not accepted)"}
+
+	if ($algorithm -in 8, 10)
 	{
 		# RSA. DNSKEY format (RFC 3110): [exponent length (1 byte, or 0 + 2 bytes)][exponent][modulus]
 		$hashName = [System.Security.Cryptography.HashAlgorithmName]::SHA256
-		if ($algorithm -in 5, 7)
-		{$hashName = [System.Security.Cryptography.HashAlgorithmName]::SHA1}
 		if ($algorithm -eq 10)
 		{$hashName = [System.Security.Cryptography.HashAlgorithmName]::SHA512}
 
@@ -58,6 +60,11 @@
 		$exponent = $keyBytes[$offset..($offset + $expLen - 1)]
 		$offset += $expLen
 		$modulus = $keyBytes[$offset..($keyBytes.Length - 1)]
+
+		# Minimum modulus size (module setting DnssecMinRsaBits): a smaller key is refused before any maths is done with it.
+		$keyBits = Get-DnssecRsaKeyBit -PublicKey ([byte[]]$keyBytes)
+		if ($keyBits -lt [int]$script:DnssecMinRsaBits)
+		{throw "RSA key too small: $keyBits bits, minimum $([int]$script:DnssecMinRsaBits)"}
 
 		$rsaParams = [System.Security.Cryptography.RSAParameters]::new()
 		$rsaParams.Exponent = $exponent

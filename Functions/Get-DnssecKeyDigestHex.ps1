@@ -14,7 +14,7 @@
 		The DNSKEY record object.
 
 	.PARAMETER DigestType
-		The digest algorithm type (1=SHA-1, 2=SHA-256, 4=SHA-384).
+		The digest algorithm type (2=SHA-256, 4=SHA-384). Type 1 (SHA-1) is not accepted and throws.
 	#>
 	param(
 		[string]$OwnerName,

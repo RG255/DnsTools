@@ -14,7 +14,7 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
-	$labels = $name.TrimEnd('.').ToLower().Split('.')
+	$labels = [DnsBinaryWriter]::SplitName($name)
 
 	# Force a strongly typed List[byte]
 	$bytes = New-Object -TypeName 'System.Collections.Generic.List[byte]'
@@ -26,7 +26,7 @@
 		if ($label.Length -eq 0)
 		{continue}
 
-		$labelBytes = [System.Text.Encoding]::ASCII.GetBytes($label)
+		$labelBytes = [DnsBinaryWriter]::LabelBytes([string]$label)
 
 		# Explicit cast ensures Add() receives a byte
 		$bytes.Add([byte]$labelBytes.Length)

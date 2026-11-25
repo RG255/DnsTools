@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 DCA4842470F154702A0B6AA80059BE2C899A5CCBE242B18EBFF0C9FB9376532B] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 9F85DE431E26E2C6E32A0806B3E8A32444DFE8B3509890FB0EE29BE397EF709E] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Get-MyCatchAuditLog
 {
 	<#
@@ -37,6 +37,18 @@ Function Get-MyCatchAuditLog
 		one. Malformed lines (a write interrupted mid-append by a crash - possible only for the LAST
 		line, since JSON Lines is append-only) are silently skipped rather than failing the whole read.
 
+		2026-11-24: -Persisted ALSO returns, read-only, the spill entries this account can read that are not imported
+		yet (Origin='Spill', ImportState='pending import'; validated by Read-MyCatchAuditSpill, nothing written or
+		moved). Spill files of other accounts cannot be opened and are not shown (Show-MyCatchAuditSummary counts them).
+
+		.PARAMETER ImportSpill
+		Opt-in. From a NON-elevated session with pending spill entries, asks ONCE in an interactive console
+		('Import N pending entries now? This needs administrator approval. [y/N]', default No) and on yes imports them
+		through an elevated child process (Invoke-MyElevatedScript: locked work folder, hash check, no -EncodedCommand).
+		Refused when the host module's own files are not admin-only. Never asks on module import or in a
+		non-interactive run; a declined or failed UAC prompt prints one line and writes no catch-audit entry.
+		An elevated session imports without this switch. Supports -WhatIf.
+
 		.EXAMPLE
 		Get-MyCatchAuditLog | Group-Object ExceptionType | Sort-Object Count -Descending
 		See which exception types are recurring across everything caught so far this process.
@@ -50,9 +62,9 @@ Function Get-MyCatchAuditLog
 	#>
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '',
 		Justification = 'Deliberately process-wide, not per-module - $Global:MyCatchAuditLog is the shared always-on capture every module''s Write-MyCatchAudit writes into, by design (see this function''s own DESCRIPTION).')]
-	[CmdletBinding()]
+	[CmdletBinding(SupportsShouldProcess)]
 	[OutputType([PSCustomObject[]])]
-	Param ([Switch]$Clear, [Switch]$Persisted)
+	Param ([Switch]$Clear, [Switch]$Persisted, [Switch]$ImportSpill)
 
 	# 2026-11-08: when ELEVATED, first import any catch-audit entries that non-elevated processes saved to the spill
 	# folder (Import-MyCatchAuditSpill - does nothing unless elevated, never throws, labels each Origin='Spill').
@@ -64,30 +76,68 @@ Function Get-MyCatchAuditLog
 	}
 	Catch { Write-MyCatchAudit -Source 'Get-MyCatchAuditLog: import spilled catch-audit entries' -ErrorRecord $_ }
 
+	# Opt-in only: -ImportSpill from a NON-elevated session offers (once, interactive console only) an elevated import.
+	# Nothing here runs on module import or without the switch. A refusal or failure prints a line and writes NO audit entry.
+	If ($ImportSpill -and (Get-Command -Name Read-MyCatchAuditSpill -CommandType Function -ErrorAction SilentlyContinue) -and -not (Test-MyCatchAuditElevated))
+	{
+		Try
+		{
+			$Private:_wait = Read-MyCatchAuditSpill
+			If (@($Private:_wait.Entries).Count -eq 0 -and [Int]$Private:_wait.HiddenFiles -eq 0)
+			{ Write-Information -MessageData 'No catch-audit entries are pending import.' -InformationAction Continue }
+			ElseIf (-not (Get-Command -Name Request-MyCatchAuditSpillImport -CommandType Function -ErrorAction SilentlyContinue))
+			{ Write-Information -MessageData 'This module has no spill import offer; run Get-MyCatchAuditLog from an elevated window to import the pending entries.' -InformationAction Continue }
+			ElseIf ($PSCmdlet.ShouldProcess('the catch-audit spill folder', 'Import the pending entries through an elevated process'))
+			{ $null = Request-MyCatchAuditSpillImport -Count @($Private:_wait.Entries).Count -HiddenFiles ([Int]$Private:_wait.HiddenFiles) }
+		}
+		# SILENT-OK: the opt-in offer reports its own failure as one line and must NOT call Write-MyCatchAudit (a refusal that created an entry would feed the backlog being imported).
+		Catch { Write-Information -MessageData ('Spill entries were not imported: {0}' -f $_.Exception.Message) -InformationAction Continue }
+	}
+
 	If ($Persisted)
 	{
 		$Private:_path = Get-MyCatchAuditPersistPath
-		If (-not (Test-Path -LiteralPath $Private:_path -PathType Leaf)) { return @() }
-		Try
+		$Private:_rows = @()
+		If (Test-Path -LiteralPath $Private:_path -PathType Leaf)
 		{
-			# A relayed entry and its spill copy can both reach the file (relay after import); Triage removes by Id, so
-			# a repeat of an Id is shown once.
-			$SeenIds = New-Object 'System.Collections.Generic.HashSet[String]' ([StringComparer]::OrdinalIgnoreCase)
-			return @(Get-Content -LiteralPath $Private:_path -ErrorAction Stop |
-					Where-Object { $_ } |
-					ForEach-Object {
-						Try { $_ | ConvertFrom-Json -ErrorAction Stop }
-						# SILENT-OK: a malformed line (only ever possible for the last one, if a crash landed
-						# mid-write to an append-only file) is skipped rather than failing the whole read -
-						# the surrounding Where-Object { $_ } drops the resulting $null, same as an empty line.
-						Catch { $null }
-					} |
-					Where-Object { $_ } |
-					Where-Object { (-not $_.Id) -or $SeenIds.Add([String]$_.Id) })
+			Try
+			{
+				# A relayed entry and its spill copy can both reach the file (relay after import); Triage removes by Id, so
+				# a repeat of an Id is shown once.
+				$SeenIds = New-Object 'System.Collections.Generic.HashSet[String]' ([StringComparer]::OrdinalIgnoreCase)
+				$Private:_rows = @(Get-Content -LiteralPath $Private:_path -ErrorAction Stop |
+						Where-Object { $_ } |
+						ForEach-Object {
+							Try { $_ | ConvertFrom-Json -ErrorAction Stop }
+							# SILENT-OK: a malformed line (only ever possible for the last one, if a crash landed
+							# mid-write to an append-only file) is skipped rather than failing the whole read -
+							# the surrounding Where-Object { $_ } drops the resulting $null, same as an empty line.
+							Catch { $null }
+						} |
+						Where-Object { $_ } |
+						Where-Object { (-not $_.PSObject.Properties['Id']) -or (-not $_.Id) -or $SeenIds.Add([String]$_.Id) })
+			}
+			Catch { $Private:_rows = @() }
 		}
-		Catch { return @() }
+
+		# Spill entries this account can read but that are not imported yet (a non-elevated session, or an import that
+		# failed): shown READ-ONLY, marked ImportState='pending import'. Nothing is written or moved here.
+		$Private:_pending = @()
+		If (Get-Command -Name Read-MyCatchAuditSpill -CommandType Function -ErrorAction SilentlyContinue)
+		{
+			Try
+			{
+				$Private:_pending = @((Read-MyCatchAuditSpill).Entries | ForEach-Object { Add-Member -InputObject $_ -NotePropertyName ImportState -NotePropertyValue 'pending import' -PassThru })
+			}
+			# SILENT-OK: the pending view is an extra; the persisted log above is still returned if the spill folder cannot be read.
+			Catch { $Private:_pending = @() }
+		}
+		return @($Private:_rows + $Private:_pending)
 	}
 
+	# Strict-mode safe: nothing has been caught yet in a fresh session, so the globals do not exist (an unset global throws under Set-StrictMode).
+	ForEach ($GlobalName in @('MyCatchAuditLog', 'MyCatchAuditLogDropped'))
+	{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 	$Private:_result = If ($Global:MyCatchAuditLog) { $Global:MyCatchAuditLog.ToArray() } Else { @() }
 	If ($Clear -and $Global:MyCatchAuditLog) { $Global:MyCatchAuditLog.Clear(); $Global:MyCatchAuditLogDropped = 0 }
 	return $Private:_result

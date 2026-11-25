@@ -5,8 +5,8 @@
 		Returns the DNSKEY records of a zone that a DS RRset authenticates.
 
 		.DESCRIPTION
-		Added in 0.8. For each usable DS record (digest type 0 and unsupported digest types are skipped, never
-		thrown), finds the DNSKEY whose key tag and algorithm match and whose digest over owner name + RDATA
+		Added in 0.8. For each usable DS record (digest type 0, SHA-1 (type 1) and other unsupported digest types are
+		skipped, never thrown), finds the DNSKEY whose key tag and algorithm match and whose digest over owner name + RDATA
 		equals the DS digest. A candidate key must also be a zone key (flag 0x0100), have protocol 3, and not
 		be revoked (flag 0x0080).
 
@@ -51,7 +51,8 @@
 			$ds = $dsRr.RDataObject
 			if ($ds -isnot [DnsDsRecord])
 			{continue}
-			if ($ds.DigestType -eq 0)
+			# Digest type 0, SHA-1 (1) and unknown types never authenticate a key, so a SHA-256 / SHA-384 DS decides.
+			if (-not (Test-DnssecAlgorithmSupported -DigestType ([int]$ds.DigestType)))
 			{continue}
 
 			foreach ($keyRr in $DnskeyRecords)

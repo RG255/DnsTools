@@ -42,21 +42,21 @@
 			# Successful resolution - format the answers
 			$answers = @()
 
-			if ($Result.Response.Answers -and $Result.Response.Answers.Count -gt 0) {
+			if ($Result.Response.Answers -and @($Result.Response.Answers).Count -gt 0) {
 				foreach ($record in $Result.Response.Answers) {
 					$answers += Format-DnsRecord -Record $record -Section 'Answer'
 				}
 			}
 
 			$authority = @()
-			if ($Result.Response.Authority -and $Result.Response.Authority.Count -gt 0) {
+			if ($Result.Response.Authority -and @($Result.Response.Authority).Count -gt 0) {
 				foreach ($record in $Result.Response.Authority) {
 					$authority += Format-DnsRecord -Record $record -Section 'Authority'
 				}
 			}
 
 			$additional = @()
-			if ($Result.Response.Additional -and $Result.Response.Additional.Count -gt 0) {
+			if ($Result.Response.Additional -and @($Result.Response.Additional).Count -gt 0) {
 				foreach ($record in $Result.Response.Additional) {
 					# Skip OPT records from additional section display
 					if ($record.Type -ne 41) {
@@ -134,9 +134,9 @@
 				Flags           = $flagsFormatted
 				OpCode          = $opCodeName
 				RCode           = $rCodeFormatted
-				AnswerCount     = $Result.Response.Answers.Count
+				AnswerCount     = ($Result.Response.Answers | Measure-Object).Count
 				Answers         = $answers
-				AuthorityCount  = $Result.Response.Authority.Count
+				AuthorityCount  = ($Result.Response.Authority | Measure-Object).Count
 				Authority       = $authority
 				AdditionalCount = ($additional | Measure-Object).Count
 				Additional      = $additional
@@ -147,16 +147,25 @@
 				$result | Add-Member -NotePropertyName 'EDNS' -NotePropertyValue $ednsInfo -Force
 			}
 
+			# DoT / DoH: the server certificate (Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote).
+			if ($Result.PSObject.Properties['Tls']) {
+				$result | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $Result.Tls -Force
+			}
+
 			return $result
 		}
 		else {
 			# Failed or bailed out
-			return [PSCustomObject]@{
+			$failed = [PSCustomObject]@{
 				QueryName = $QueryName
 				QueryType = $QueryType
 				Status    = $Result.Status
 				Message   = $Result.Reason
 			}
+			if ($Result.PSObject.Properties['Tls']) {
+				$failed | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $Result.Tls -Force
+			}
+			return $failed
 		}
 	}
 }

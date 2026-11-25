@@ -6,6 +6,7 @@
 
 	.DESCRIPTION
 		Sorts resource records in an RRset by their RDATA in canonical order for DNSSEC signature verification.
+		Duplicate records (same owner, class, type and RDATA) are kept once (RFC 4034 section 6.3).
 
 	.PARAMETER Rrset
 		The array of DNS resource records to sort.
@@ -24,6 +25,7 @@
 	$class = [uint16]$Rrset[0].Class
 
 	$records = @()
+	$seenKeys = @{}
 	foreach ($rr in $Rrset)
 	{
 		if ($rr.Name -ne $name -or $rr.Type -ne $type -or $rr.Class -ne $class)
@@ -54,13 +56,23 @@
 		{[byte[]]$rdataWire = $rr.GetCanonicalRData()}
 		else
 		{[byte[]]$rdataWire = $rr.RawRData}
+		# RFC 4034 section 6.3: duplicate RRs (same owner, class, type and RDATA) count once; the signature covers the set.
+		$rdataKey = [System.BitConverter]::ToString($rdataWire)
+		if ($seenKeys.ContainsKey($rdataKey))
+		{continue}
+		$seenKeys[$rdataKey] = $true
 		$records += ,[PSCustomObject]@{
 			RdataWire = $rdataWire
-			RdataKey  = [System.BitConverter]::ToString($rdataWire)
+			RdataKey  = $rdataKey
 		}
 	}
 
-	$sorted = $records | Sort-Object -Property RdataKey
+	# Ordinal comparison of the fixed-width hex keys: culture-aware ordering (Sort-Object) ignores '-' and orders
+	# letters and digits by the current culture, so the canonical order must not depend on it. Keys are unique here.
+	$sortList = New-Object -TypeName 'System.Collections.Generic.List[object]'
+	$sortList.AddRange([object[]]$records)
+	$sortList.Sort([System.Comparison[object]] { param($a, $b) [string]::CompareOrdinal([string]$a.RdataKey, [string]$b.RdataKey) })
+	$sorted = $sortList.ToArray()
 
 	return $sorted
 }

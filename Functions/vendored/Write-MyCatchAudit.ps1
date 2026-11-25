@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 9A69B1071DEA87A1DC877805A7F03DCD325FEAA650C382AB6A6F58E8930622A4] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 26DDF31E963C3218D0645FAD921B84B45AABC50E64A58E994101109BC712F2F7] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyCatchAudit
 {
 	<#
@@ -34,8 +34,10 @@ Function Write-MyCatchAudit
 		in $Global:MyCatchAuditUnpersisted (cap 500) for a module that relays through an elevated session, and
 		kept in $Global:MyCatchAuditLog. An elevated Get-MyCatchAuditLog, Show-MyCatchAuditSummary,
 		Invoke-MyCatchAuditTriage or Deploy-Modules imports the spill files into the persisted log, labelled
-		Origin='Spill' (Import-MyCatchAuditSpill); a non-elevated session only counts them as pending. A process
-		with no relay gets ONE warning, on its first spilled entry. This function still NEVER throws.
+		Origin='Spill' (Import-MyCatchAuditSpill); a non-elevated session only counts them as pending. A saved
+		spill entry is SILENT (the normal path for an ordinary session); a process with no relay is warned ONCE,
+		only when the spill write fails as well. Copies vendored before 2026-11-24 still warn on the first spilled
+		entry until re-vendored. This function still NEVER throws.
 
 		LIVE ECHO IS OPT-IN, via $env:MyCatchAuditVerbose = '1' (see Enable-MyCatchAudit/
 		Disable-MyCatchAudit) - when set, ALSO writes a short, friendly report directly to
@@ -111,6 +113,10 @@ Function Write-MyCatchAudit
 	# write cannot interrupt teardown).
 	Try
 	{
+		# Strict-mode safe: reading a global that was never set throws under Set-StrictMode, so create the ones read below (as $null) first.
+		ForEach ($GlobalName in @('MyCatchAuditLog', 'MyCatchAuditLogDropped', 'MyCatchAuditUnpersisted', 'MyCatchAuditUnpersistedDropped', 'MyCatchAuditUnpersistedOverflowWarned', 'MyCatchAuditSpilled', 'MyCatchAuditRelayAvailable', 'MyCatchAuditSpillFailWarned'))
+		{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+
 		$Private:_callerFrame = (Get-PSCallStack)[1]
 		$Private:_callerLocation = If ($Private:_callerFrame)
 		{ '{0} ({1})' -f $Private:_callerFrame.Command, $Private:_callerFrame.Location }
@@ -216,20 +222,15 @@ Function Write-MyCatchAudit
 						Write-Warning -Message ('Write-MyCatchAudit: the unpersisted catch-audit queue is full ({0} entries); further entries are kept only in $Global:MyCatchAuditLog (in memory) and counted in $Global:MyCatchAuditUnpersistedDropped.' -f $Private:_queueCap)
 					}
 				}
+				# A saved spill entry is the NORMAL path for an ordinary session, so it is silent (Show-MyCatchAuditPendingNotice
+				# reports pending spill entries later). Warn only when the spill failed too, and then once per process.
 				If ($Private:_spilled)
+				{ $Global:MyCatchAuditSpilled = 1 + [Int]$Global:MyCatchAuditSpilled }
+				ElseIf (-not $Global:MyCatchAuditRelayAvailable -and $Private:_queued -and -not $Global:MyCatchAuditSpillFailWarned)
 				{
-					$Global:MyCatchAuditSpilled = 1 + [Int]$Global:MyCatchAuditSpilled
-					# ONE warning per process, on the first spilled entry, and only when no elevated session will relay the
-					# queue (a process that can relay has no need to alarm the user - the spill copy is then a safety net and
-					# the import skips whatever the relay already delivered).
-					If (-not $Global:MyCatchAuditRelayAvailable -and -not $Global:MyCatchAuditSpillWarned)
-					{
-						$Global:MyCatchAuditSpillWarned = $true
-						Write-Warning -Message ('Write-MyCatchAudit: this session cannot write the persisted catch-audit file (access denied); {0} catch-audit entr{1} saved to the spill folder {2} (further entries from this process are saved there without another warning). Run Get-MyCatchAuditLog from an elevated window, or deploy the modules, to import them.' -f [Int]$Global:MyCatchAuditSpilled, $(If ([Int]$Global:MyCatchAuditSpilled -eq 1) { 'y' } Else { 'ies' }), (Get-MyCatchAuditSpillPath -NoCreate))
-					}
+					$Global:MyCatchAuditSpillFailWarned = $true
+					Write-Warning -Message ('Write-MyCatchAudit: this session cannot write the persisted catch-audit file (access denied), the entry could not be saved to the spill folder either, and there is no elevated session to relay it through; entries are queued in memory only (this warning is shown once per process): {0}' -f $Private:_denied)
 				}
-				ElseIf (-not $Global:MyCatchAuditRelayAvailable -and $Private:_queued)
-				{ Write-Warning -Message ('Write-MyCatchAudit: this session cannot write the persisted catch-audit file (access denied) and has no elevated session to relay it through; the entry is queued in memory only: {0}' -f $Private:_denied) }
 			}
 			Else
 			{

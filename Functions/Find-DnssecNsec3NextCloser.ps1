@@ -51,8 +51,8 @@
 	# the query name. 0.8: this used to be the query name itself, which is only right when the closest encloser is
 	# the query's immediate parent; for a query several labels below the encloser it hashed the wrong name and
 	# rejected valid proofs.
-	$queryLabels = $QueryName.ToLower().TrimEnd('.').Split('.')
-	$ceLabelCount = @($ClosestEncloserName.ToLower().TrimEnd('.').Split('.') | Where-Object -FilterScript { $_ -ne '' }).Count
+	$queryLabels = [DnsBinaryWriter]::SplitName($QueryName.ToLower())
+	$ceLabelCount = @([DnsBinaryWriter]::SplitName($ClosestEncloserName.ToLower()) | Where-Object -FilterScript { $_ -ne '' }).Count
 	if ($queryLabels.Count -le $ceLabelCount)
 	{return $null}
 	$nextCloser = ($queryLabels[($queryLabels.Count - $ceLabelCount - 1)..($queryLabels.Count - 1)] -join '.')

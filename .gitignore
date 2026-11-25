@@ -9,5 +9,8 @@ Other/
 Helpers/RootHints-Cache.xml
 Helpers/RootHints-Update.log
 
+# Stray binary scratch files in the module root (the test fixtures under Tests/Fixtures are tracked on purpose)
+/*.bin
+
 # Per-file edit history archives
 *.history.zip
