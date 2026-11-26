@@ -4,6 +4,8 @@
 
 ### Amended 2026-11-24
 
+- Amended 2026-11-26: added `LiveVersion.psd1` (states the live version; read only when no copy sits beside the version folders); the help of `Clear-MyFunctionTraceLog` shows in `Get-Help` again.
+- Amended 2026-11-26: when `Update-DnsRootHintsFile` refuses to elevate, the warning now names the files or folders that failed the admin-only check and why (first three, then a count); a deployed copy is told to correct those permissions instead of "deploy the module".
 - Amended 2026-11-24: catch-audit set is safe under strict mode (the vendored catch-audit functions no longer throw on a global variable that was never set, so a module running under `Set-StrictMode -Version Latest` records and reads back entries; behaviour with strict mode off is unchanged).
 - Amended 2026-11-24: under strict mode (Windows PowerShell 5.1, and PowerShell 7 for an empty result) `Resolve-DnsIterative`, `Resolve-NameserverAddress` and `Format-DnsIterativeResult` read `.Count` on a single object or an empty pipeline result and threw, so a referral with exactly one NS record or one resolved address, or one with no NS records, made the resolver skip a good server; the counts are now taken on `@(...)` so a single-record result resolves normally.
 

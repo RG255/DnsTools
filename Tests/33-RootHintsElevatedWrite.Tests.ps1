@@ -56,6 +56,21 @@ InModuleScope DnsTools {
 			(@($w) -join ' ') | Should -Match 'Deploy the module'
 		}
 
+		It "names the folder at fault and what is wrong with it" {
+			Mock Test-AdminOnlyPath { $false }
+			Mock Get-MyPathAclFinding { [pscustomobject]@{Path = 'C:\Loose'; Detail = 'Everyone has FullControl'} }
+			$null = Update-DnsRootHintsFile -WarningVariable w -WarningAction SilentlyContinue 6>$null
+			(@($w) -join ' ') | Should -Match 'C:\\Loose - Everyone has FullControl'
+		}
+
+		It "says so when the reason cannot be read" {
+			Mock Test-AdminOnlyPath { $false }
+			Mock Get-MyPathAclFinding { throw 'access denied' }
+			Mock Write-MyCatchAudit { }
+			$null = Update-DnsRootHintsFile -WarningVariable w -WarningAction SilentlyContinue 6>$null
+			(@($w) -join ' ') | Should -Match 'permissions could not be read'
+		}
+
 		It "treats a declined UAC prompt as a quiet no-op" {
 			Mock Start-Process { throw 'The operation was canceled by the user.' }
 			{ Update-DnsRootHintsFile 6>$null } | Should -Not -Throw

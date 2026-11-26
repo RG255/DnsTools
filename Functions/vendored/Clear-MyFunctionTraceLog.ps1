@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Clear-MyFunctionTraceLog.ps1 by Sync-SharedUtilities [SHA256 3BCBC401CCA0644E85B889FF750B8C5223471D60DC2241045F772F19997376C4] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Clear-MyFunctionTraceLog.ps1 by Sync-SharedUtilities [SHA256 A2D52F3F37E86610E4F4ED767E9FB447FF077269348AAFE10631B716FA8E3D54] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Clear-MyFunctionTraceLog
 {
 	<#
@@ -6,8 +6,8 @@ Function Clear-MyFunctionTraceLog
 		Archives the shared function-trace log and starts a fresh one.
 
 		.DESCRIPTION
-		2026-09-16. Mirrors Clear-MyCatchAuditLog's own shape exactly (see that function's own
-		.DESCRIPTION for the full reasoning) - never deletes anything, moves the current
+		Works like Clear-MyCatchAuditLog (see that function's help for the full reasoning):
+		it never deletes anything, it moves the current
 		FunctionTrace.log to a timestamped 'FunctionTrace-Archived-<UTC yyyyMMdd-HHmmss>.log' in the same
 		folder, so a bulk clear can always be undone by hand or reviewed later. The next
 		Write-MyFunctionTrace call simply recreates an empty active file via Add-Content's normal

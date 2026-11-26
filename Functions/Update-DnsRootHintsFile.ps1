@@ -45,7 +45,34 @@
 	{Write-Warning -Message ('Root hints baseline not updated: the update script is missing ({0}).' -f $scriptPath); return}
 	if (-not (Test-AdminOnlyPath -Path $scriptPath))
 	{
-		Write-Warning -Message ('Root hints baseline not updated: this copy of DnsTools is in a folder that standard users can write to ({0}), so it is not run elevated. Deploy the module (its pre-deploy step refreshes the baseline) and run Update-DnsRootHintsFile from the deployed copy.' -f $modRoot)
+		# Name what failed the check, so the user knows which folder to fix.
+		$why = 'the permissions could not be read'
+		try
+		{
+			$found = @(Get-MyPathAclFinding -Path $scriptPath -Policy (Get-MyAclPolicy -Name AdminOnlyPath) -PathType Leaf)
+			if ($found.Count -gt 0)
+			{
+				$why = (@($found | Select-Object -First 3 | ForEach-Object -Process {'{0} - {1}' -f $_.Path, $_.Detail}) -join '; ')
+				if ($found.Count -gt 3)
+				{$why = '{0}; and {1} more' -f $why, ($found.Count - 3)}
+			}
+		}
+		catch
+		{Write-MyCatchAudit -Source 'Update-DnsRootHintsFile: could not list why the path is not admin-only' -ErrorRecord $_}
+
+		# Redeploying does not help a copy that is already deployed: there the permissions themselves need fixing.
+		$deployed = $false
+		foreach ($edition in 'PowerShell\Modules\', 'WindowsPowerShell\Modules\')
+		{
+			if ($modRoot.StartsWith((Join-Path -Path $env:ProgramFiles -ChildPath $edition), [System.StringComparison]::OrdinalIgnoreCase))
+			{$deployed = $true}
+		}
+		$advice = if ($deployed)
+		{'This is the deployed copy: correct the permissions named above, then run Update-DnsRootHintsFile again.'}
+		else
+		{'Deploy the module (its pre-deploy step refreshes the baseline) and run Update-DnsRootHintsFile from the deployed copy.'}
+
+		Write-Warning -Message ('Root hints baseline not updated: this copy of DnsTools ({0}) is not admin-only (standard users can write to it, or that could not be ruled out), so it is not run elevated. Problem: {1}. {2}' -f $modRoot, $why, $advice)
 		return
 	}
 
