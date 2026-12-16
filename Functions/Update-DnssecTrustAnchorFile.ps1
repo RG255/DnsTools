@@ -14,6 +14,10 @@
         Root key rollovers are rare (the last one was in 2018), but when they occur,
         this function can be used to update the local trust anchors.
 
+        The file is kept inside the module folder, so that only an administrator can change what the module trusts.
+        For an installed module, run this from an elevated window. Installing or updating the module replaces the file
+        with the copy shipped in that release.
+
     .PARAMETER OutputPath
         Optional path to write the updated trust anchors JSON file.
         Defaults to the module's Helpers\trust-anchors.json file.
@@ -41,6 +45,7 @@
 		[switch]$SkipSignatureCheck
 	)
 
+	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 	$ianaUrl = 'https://data.iana.org/root-anchors/root-anchors.xml'
 	$signatureUrl = 'https://data.iana.org/root-anchors/root-anchors.p7s'
 
@@ -131,7 +136,13 @@
 	if ($Force) { $ConfirmPreference = 'None' }
 	if ($PSCmdlet.ShouldProcess($OutputPath, 'Update trust anchors file')) {
 		$json = $anchors | ConvertTo-Json -Depth 10
-		Set-Content -Path $OutputPath -Value $json -Encoding UTF8
+		try
+		{Set-Content -Path $OutputPath -Value $json -Encoding UTF8 -ErrorAction Stop}
+		catch
+		{
+			Write-MyCatchAudit -Source "Update-DnssecTrustAnchorFile: could not write '$OutputPath'" -ErrorRecord $_
+			throw "The trust anchors were NOT saved to '$OutputPath': $($_.Exception.Message) An installed module's folder can only be written from an elevated window."
+		}
 		Write-Host "Trust anchors written to: $OutputPath" -ForegroundColor Yellow
 
 		# Reload the trust anchors into memory

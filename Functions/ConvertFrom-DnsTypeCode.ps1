@@ -1,4 +1,5 @@
-﻿function ConvertFrom-DnsTypeCode
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per record.
+function ConvertFrom-DnsTypeCode
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[int]$Type
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	# Check if it's in the reverse map
 	if ($script:QtypeMap.ContainsKey($Type)) {

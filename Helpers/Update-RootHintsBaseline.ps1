@@ -17,6 +17,7 @@
 param()
 
 # Same parse as Helpers\Get-RootHints.ps1, so a saved baseline compares equal to a live fetch (host names keep its trailing-dot form).
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function ConvertFrom-RootHintsText
 {
 	[CmdletBinding()]
@@ -87,6 +88,7 @@ function ConvertFrom-RootHintsText
 }
 
 # The baseline file next to this script's Helpers folder, plus the other edition's copy when its Helpers folder exists.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Get-RootHintsBaselineTarget
 {
 	[CmdletBinding()]
@@ -111,9 +113,11 @@ function Get-RootHintsBaselineTarget
 
 # The reparse tag of a file or folder (0 = not a reparse point), or $null when it cannot be read. FindFirstFile reports
 # the tag the same way on 5.1 and 7.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Get-RootHintsReparseTag
 {
 	[CmdletBinding()]
+	[OutputType([Int64])]
 	param(
 		[Parameter(Mandatory)]
 		[string]$LiteralPath
@@ -167,6 +171,7 @@ public static long GetTag(string path)
 
 # True when a reparse tag must be treated as a link. Fails safe: only tag 0 and the cloud-files tags are plain files;
 # an unreadable tag ($null) and any unrecognised tag count as a link.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Test-RootHintsLinkTag
 {
 	[CmdletBinding()]
@@ -189,6 +194,7 @@ function Test-RootHintsLinkTag
 }
 
 # True when the item is a link (symlink, junction or any unrecognised reparse point). A reparse point that is only a cloud placeholder is not.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Test-RootHintsLink
 {
 	[CmdletBinding()]
@@ -204,6 +210,7 @@ function Test-RootHintsLink
 }
 
 # Throws unless the path is a Helpers\RootHints-Cache.xml whose folder and file (when it exists) are not links.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Assert-RootHintsBaselineTarget
 {
 	[CmdletBinding()]
@@ -223,6 +230,7 @@ function Assert-RootHintsBaselineTarget
 }
 
 # The window is hidden when run elevated, so a failure is also appended to a log beside the baseline.
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Write-RootHintsUpdateLog
 {
 	[CmdletBinding()]
@@ -239,6 +247,7 @@ function Write-RootHintsUpdateLog
 }
 
 # Validates the downloaded text, checks every target, then writes. Returns the exit code (0 written, 3 refused or failed).
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Invoke-RootHintsBaselineUpdate
 {
 	[CmdletBinding()]
@@ -271,6 +280,7 @@ function Invoke-RootHintsBaselineUpdate
 }
 
 # Downloads named.root, then hands it to Invoke-RootHintsBaselineUpdate. Returns the exit code (2 download failed).
+# never traced: standalone elevated helper script, Write-MyFunctionTrace is not available.
 function Invoke-RootHintsBaselineMain
 {
 	[CmdletBinding()]

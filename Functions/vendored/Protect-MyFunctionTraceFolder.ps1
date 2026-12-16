@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 253D9348427F3F0371A2095016EFEE14FA247FFF02C6B29F9CED4B928723BC29] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 6C709C363429FD943B17A99F01B8336BCB9186A1569371234388DD82960548B8] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Protect-MyFunctionTraceFolder
 {
 	<#
@@ -66,6 +67,7 @@ Function Protect-MyFunctionTraceFolder
 	$Loose = @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11')
 	$State = @{ Hidden = 0 }
 
+	# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 	Function Get-TraceFolderProblem
 	{
 		Param ([String]$Folder, [Bool]$SkipFiles)

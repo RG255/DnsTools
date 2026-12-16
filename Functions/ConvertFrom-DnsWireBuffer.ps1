@@ -1,4 +1,5 @@
-﻿function ConvertFrom-DnsWireBuffer
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per packet.
+function ConvertFrom-DnsWireBuffer
 {
 	<#
 	.SYNOPSIS
@@ -14,5 +15,8 @@
 		[Parameter(Mandatory)]
 		[byte[]]$bytes
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 	return [DnsPacket]::Parse($bytes)
 }

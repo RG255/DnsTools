@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 347F972823012A17B70C48E5F7F3386EA49FE643A7A12E90AEA907A3FE713441] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 E366BFAFAAF44A817E8CD406EDEB9CEA3503723E755465EB04D87BE1D649DDCA] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyFunctionTracePath
 {
 	<#

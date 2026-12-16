@@ -64,15 +64,10 @@
 		-Iterations $Iterations `
 		-salt $salt
 
-	# Convert hash to comparable string
-	$H = $ncHash -join ','
 
 	foreach ($rec in $records)
 	{
-		$a = $rec.OwnerHash -join ','
-		$b = $rec.NextHash  -join ','
 
-		# Convert back to byte arrays for numeric compare
 		$aBytes = $rec.OwnerHash
 		$bBytes = $rec.NextHash
 

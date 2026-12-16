@@ -1,4 +1,5 @@
-﻿function ConvertFrom-DnsPacket
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per packet.
+function ConvertFrom-DnsPacket
 {
 	<#
 	.SYNOPSIS
@@ -9,10 +10,19 @@
 
 	.PARAMETER packet
 		The DNS packet bytes to parse.
+
+	.EXAMPLE
+		$reply = Invoke-DnsUdpQuery -server 1.1.1.1 -query (New-DnsQueryPacket -name example.com)
+		$packet = ConvertFrom-DnsPacket -packet $reply
+		$packet.Answer
+		Turns the bytes of a reply into a packet object with its header and record sections.
 	#>
 	param(
 		[Parameter(Mandatory)]
 		[byte[]]$packet
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 	return [DnsPacket]::Parse($packet)
 }

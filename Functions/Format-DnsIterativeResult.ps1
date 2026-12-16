@@ -196,11 +196,10 @@ function Format-DnsRecord
 		[string]$Section
 	)
 
-	# Deliberately NOT traced (2026-09-15): called once per DNS record inside Format-DnsIterativeResult's
-	# own loop (up to dozens of times per single query) - Format-DnsIterativeResult's own trace stamp
-	# already establishes the operation happened; tracing every record adds volume with no extra
-	# diagnostic value. Same "per-item/stream-processing helper" exemption the trace facility's own plan
-	# documents for DnsBinaryReader's per-byte read methods.
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
+
+	# Traced with -Option 5, 6 or 7 only: runs once per DNS record.
 	$typeName = Format-DnsTypeName -Type $Record.Type
 	$rdata = $Record.RDataObject
 

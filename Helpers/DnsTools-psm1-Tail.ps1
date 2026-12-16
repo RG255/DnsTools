@@ -12,6 +12,7 @@ $PSD1Path         = Join-Path -Path $ModuleScriptRoot -ChildPath ('{0}.psd1' -f 
 # 1. Support functions
 # ============================================================
 
+# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Get-Psd1Data
 {
 	[CmdletBinding()]
@@ -24,6 +25,7 @@ function Get-Psd1Data
 	$PathToPsd1file
 }
 
+# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Initialize-Folder
 {
 	[CmdletBinding()]
@@ -40,6 +42,7 @@ function Initialize-Folder
 	}
 }
 
+# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Publish-MyEnvironment
 {
 	[CmdletBinding()]
@@ -64,6 +67,7 @@ function Publish-MyEnvironment
 	}
 }
 
+# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Publish-CustomXML
 {
 	foreach ($Item in ($MyCustomXML.GetEnumerator() | Sort-Object -Property key).Name)
@@ -88,6 +92,7 @@ function Publish-CustomXML
 	}
 }
 
+# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 Function Publish-Variable
 {
 	<#
@@ -148,9 +153,10 @@ Function Publish-Variable
 				# hand-edit there is silently lost on the next regeneration.
 				New-Variable @Params -ErrorAction Stop -WhatIf:$false
 				Export-ModuleMember -Variable $Item -ErrorAction Stop
-				# VInfoOn does not exist yet while the first variables are created, so look it up by name (strict-mode safe)
-				# through the normal scope chain.
-				$InfoOn = Get-Variable -Name VInfoOn -ValueOnly -ErrorAction SilentlyContinue
+				# VInfoOn does not exist yet while the first variables are created. Test first (strict-mode safe, normal scope
+				# chain): a failed Get-Variable is recorded in $Error even with SilentlyContinue.
+				$InfoOn = $false
+				If (Test-Path -LiteralPath 'Variable:\VInfoOn') { $InfoOn = Get-Variable -Name VInfoOn -ValueOnly }
 				If ($InfoOn -eq $true)
 				{
 					$Msg = 'Variable:[{0}] created Value: [{1}]' -f $Item, $Params.Value

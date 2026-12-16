@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Format-MyTextLine.ps1 by Sync-SharedUtilities [SHA256 3580AB288843663D31BD71D221462FFA4219CD97E9AE7142185EC33DDAC50096] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Format-MyTextLine.ps1 by Sync-SharedUtilities [SHA256 16233CAB8141120C138D12274DDFA46509426C1A188CBDF87049031FE879395A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Format-MyTextLine
 {
 	<#
@@ -47,6 +47,7 @@ Function Format-MyTextLine
 	#>
 
 	[CmdletBinding(PositionalBinding = $False)]
+	[OutputType([string])]
 	Param (
 		[Parameter(Mandatory = $True, HelpMessage = 'Please supply the string to process')]
 		[AllowEmptyString()]
@@ -84,129 +85,128 @@ Function Format-MyTextLine
 	Try
 	{
 
-	# ── Inner helper: find a safe line-break position ─────────────────────────
-	# Split-MyLine deliberately NOT traced - called once per wrapped line inside a single
-	# Format-MyTextLine call (up to many times for long help text), same per-item/stream-processing
-	# helper exemption as Resolve-DnsIterative's Format-DnsRecord - Format-MyTextLine's own trace stamp
-	# already establishes the call happened.
-	Function Split-MyLine
-	{
-		[CmdletBinding(PositionalBinding = $False)]
-		Param (
-			[Parameter(Mandatory = $True, ValueFromPipeline = $True)]
-			[String]$Text
-		)
-
-		Process
+		# Inner helper: find a safe line-break position.
+		# Traced with -Option 5, 6 or 7 only: runs once per wrapped line.
+		Function Split-MyLine
 		{
-		# Already fits - return full length
-		if ($Text.Length -le $Maxlen)
-		{ return $Text.Length }
+			[CmdletBinding(PositionalBinding = $False)]
+			[OutputType([int])]
+			Param (
+				[Parameter(Mandatory = $True, ValueFromPipeline = $True)]
+				[String]$Text
+			)
 
-		# Degenerate case (should not occur in practice)
-		if ($Text.Length -le 0)
-		{ return 1 }
-
-		$SearchText = $Text.Substring(0, $Maxlen)
-
-		# Check break candidates in priority order: CRLF > CR > LF > space
-		$BreakPoints = @(
-			@{ Char = "`r`n"; Pos = $SearchText.IndexOf("`r`n")    }
-			@{ Char = "`r";   Pos = $SearchText.LastIndexOf("`r")   }
-			@{ Char = "`n";   Pos = $SearchText.LastIndexOf("`n")   }
-			@{ Char = ' ';    Pos = $SearchText.LastIndexOf(' ')    }
-		)
-
-		foreach ($BP in $BreakPoints)
-		{
-			if ($BP.Pos -gt 0 -and $BP.Pos -le $Maxlen)
+			begin { If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace } }
+			Process
 			{
-				# For CRLF use the IndexOf position (first occurrence)
-				return $BP.Pos
+				# Already fits - return full length
+				if ($Text.Length -le $Maxlen)
+				{ return $Text.Length }
+
+				# Degenerate case (should not occur in practice)
+				if ($Text.Length -le 0)
+				{ return 1 }
+
+				$SearchText = $Text.Substring(0, $Maxlen)
+
+				# Check break candidates in priority order: CRLF > CR > LF > space
+				$BreakPoints = @(
+					@{ Char = "`r`n"; Pos = $SearchText.IndexOf("`r`n")    }
+					@{ Char = "`r";   Pos = $SearchText.LastIndexOf("`r")   }
+					@{ Char = "`n";   Pos = $SearchText.LastIndexOf("`n")   }
+					@{ Char = ' ';    Pos = $SearchText.LastIndexOf(' ')    }
+				)
+
+				foreach ($BP in $BreakPoints)
+				{
+					if ($BP.Pos -gt 0 -and $BP.Pos -le $Maxlen)
+					{
+						# For CRLF use the IndexOf position (first occurrence)
+						return $BP.Pos
+					}
+				}
+
+				# No good break point - hard-break at max
+				return $Maxlen
+			} # end Process
+		}
+
+		# ── Determine effective window width ──────────────────────────────────────
+		$Private:MyWWidth = [int]0
+
+		if ($SetWindowWidth -gt 0)
+		{ $Private:MyWWidth = $SetWindowWidth }
+		else
+		{
+			# Try reading from the host's raw UI; fall back to no-wrap if unavailable
+			try
+			{ $Private:MyWWidth = (Get-Host).UI.RawUI.WindowSize.Width }
+			catch
+			{
+				$Private:MyWWidth = 0
+				Write-MyCatchAudit -Source 'Format-MyTextLine: read host RawUI window width - host does not support it (e.g. redirected/non-interactive), falls back to NoWrap' -ErrorRecord $_
 			}
 		}
 
-		# No good break point - hard-break at max
-		return $Maxlen
-		} # end Process
-	}
+		if ($Private:MyWWidth -le 0)
+		{ $NoWrap = $True }
 
-	# ── Determine effective window width ──────────────────────────────────────
-	$Private:MyWWidth = [int]0
+		# ── Column geometry ───────────────────────────────────────────────────────
+		if (-not $ParamLen)
+		{ $ParamLen = $Parameter.Length }
 
-	if ($SetWindowWidth -gt 0)
-	{ $Private:MyWWidth = $SetWindowWidth }
-	else
-	{
-		# Try reading from the host's raw UI; fall back to no-wrap if unavailable
-		try
-		{ $Private:MyWWidth = (Get-Host).UI.RawUI.WindowSize.Width }
-		catch
-		{
-			$Private:MyWWidth = 0
-			Write-MyCatchAudit -Source 'Format-MyTextLine: read host RawUI window width - host does not support it (e.g. redirected/non-interactive), falls back to NoWrap' -ErrorRecord $_
-		}
-	}
+		$PadRight       = [Math]::Max($ParamLen - $IndentLen, 0)
+		$ParamTrailLen  = $ParamTrail.Length
+		$Maxlen         = $Private:MyWWidth - ($ParamLen + $ParamTrailLen)
 
-	if ($Private:MyWWidth -le 0)
-	{ $NoWrap = $True }
+		# If the label overflows its column, shrink the available text width
+		if ($Parameter.Length -gt $ParamLen)
+		{ $Maxlen -= ($Parameter.Length - $ParamLen) }
 
-	# ── Column geometry ───────────────────────────────────────────────────────
-	if (-not $ParamLen)
-	{ $ParamLen = $Parameter.Length }
+		# Require at least 20 characters for wrapped text to be meaningful
+		$MinWindowWidth = $ParamLen + $ParamTrailLen + 20
+		if ($MinWindowWidth -gt $Private:MyWWidth)
+		{ $NoWrap = $True }
 
-	$PadRight       = [Math]::Max($ParamLen - $IndentLen, 0)
-	$ParamTrailLen  = $ParamTrail.Length
-	$Maxlen         = $Private:MyWWidth - ($ParamLen + $ParamTrailLen)
+		# ── Build output string ───────────────────────────────────────────────────
+		[String]$TextOut = ''
+		$TextOut += ('{0}{1}{2}' -f ''.PadLeft($IndentLen), $Parameter.PadRight($PadRight), $ParamTrail)
 
-	# If the label overflows its column, shrink the available text width
-	if ($Parameter.Length -gt $ParamLen)
-	{ $Maxlen -= ($Parameter.Length - $ParamLen) }
-
-	# Require at least 20 characters for wrapped text to be meaningful
-	$MinWindowWidth = $ParamLen + $ParamTrailLen + 20
-	if ($MinWindowWidth -gt $Private:MyWWidth)
-	{ $NoWrap = $True }
-
-	# ── Build output string ───────────────────────────────────────────────────
-	[String]$TextOut = ''
-	$TextOut += ('{0}{1}{2}' -f ''.PadLeft($IndentLen), $Parameter.PadRight($PadRight), $ParamTrail)
-
-	if ($NoWrap)
-	{
-		$TextOut += $Text
-	}
-	else
-	{
-		$Text = $Text.Trim()
-
-		if ($Text.Length -le $Maxlen)
+		if ($NoWrap)
 		{
 			$TextOut += $Text
 		}
 		else
 		{
-			$Private:FirstLine = $True
-			$Private:Pad       = ''.PadLeft($ParamLen + $ParamTrailLen)
+			$Text = $Text.Trim()
 
-			while ($Text.Length -gt $Maxlen)
+			if ($Text.Length -le $Maxlen)
 			{
-				$Position = $Text | Split-MyLine
-				if ($Private:FirstLine)
-				{
-					$TextOut += $Text.Substring(0, $Position)
-					$Private:FirstLine = $False
-				}
-				else
-				{ $TextOut += ("`r`n{0}{1}" -f $Private:Pad, $Text.Substring(0, $Position)) }
-				$Text = $Text.Substring($Position).TrimStart()
+				$TextOut += $Text
 			}
-			$TextOut += ("`r`n{0}{1}" -f $Private:Pad, $Text)
-		}
-	}
+			else
+			{
+				$Private:FirstLine = $True
+				$Private:Pad       = ''.PadLeft($ParamLen + $ParamTrailLen)
 
-	# Prepend any requested line-ending and return
-	('{0}{1}' -f $InitialLF, $TextOut)
+				while ($Text.Length -gt $Maxlen)
+				{
+					$Position = $Text | Split-MyLine
+					if ($Private:FirstLine)
+					{
+						$TextOut += $Text.Substring(0, $Position)
+						$Private:FirstLine = $False
+					}
+					else
+					{ $TextOut += ("`r`n{0}{1}" -f $Private:Pad, $Text.Substring(0, $Position)) }
+					$Text = $Text.Substring($Position).TrimStart()
+				}
+				$TextOut += ("`r`n{0}{1}" -f $Private:Pad, $Text)
+			}
+		}
+
+		# Prepend any requested line-ending and return
+		('{0}{1}' -f $InitialLF, $TextOut)
 	}
 	Catch
 	{

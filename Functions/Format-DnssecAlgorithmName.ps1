@@ -1,4 +1,5 @@
-﻿function Format-DnssecAlgorithmName
+﻿# Traced with -Option 5, 6 or 7 only: formatter, runs once per record.
+function Format-DnssecAlgorithmName
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[int]$Algorithm
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	$algorithmName = ConvertFrom-DnssecAlgorithmCode -Algorithm $Algorithm
 	return "$algorithmName($Algorithm)"

@@ -27,10 +27,10 @@
 
 	$current = @($script:RootServerAddresses | Where-Object -FilterScript { $_ })
 	if ($current.Count -gt 0)
-	{return $current}
+	{return [string[]]$current}
 
 	if ($script:DnsRootHintsLoadAttempted)
-	{return @()}
+	{return [string[]]@()}
 	$script:DnsRootHintsLoadAttempted = $true
 
 	try
@@ -47,5 +47,5 @@
 	catch
 	{Write-MyCatchAudit -Source 'Get-DnsRootServerAddress: the root-hints baseline offer failed - skipped, resolution is not affected' -ErrorRecord $_}
 
-	return @($script:RootServerAddresses | Where-Object -FilterScript { $_ })
+	return [string[]]@($script:RootServerAddresses | Where-Object -FilterScript { $_ })
 }

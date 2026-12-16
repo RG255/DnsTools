@@ -438,6 +438,7 @@ $script:FunctionExportTable = @{
 	# 0.8: reply answers this query: ID, QR, question (internal).
 
 	'Get-HostIpFamily' = $false
+	'Get-DnsServerOrder' = $false
 	# 0.8: which IP families this host can use (internal).
 
 	'Select-DnssecRootServer' = $false
@@ -460,6 +461,9 @@ $script:FunctionExportTable = @{
 
 	'Compare-DnsCanonicalName' = $false
 	# 0.8: RFC 4034 section 6.1 name ordering, for NSEC coverage checks (internal).
+
+	'Test-DnsNameBelow' = $false
+	# 0.8: label-by-label "is this name inside that zone" (internal).
 
 	'Test-DnssecEd25519Signature' = $false
 	# 0.8: managed Ed25519 verifier (DNSSEC algorithm 15); .NET has no primitive (internal).

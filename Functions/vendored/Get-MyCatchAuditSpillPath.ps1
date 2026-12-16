@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 060F01139E65458656723966A33E6A086B13010EEF547262688D0ECF94D05AE4] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 469979415BAB2744C53E544D4B747D21B10976CC44868036103869F8CA6CF7B1] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditSpillPath
 {
 	<#

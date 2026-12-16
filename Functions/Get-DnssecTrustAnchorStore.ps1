@@ -6,6 +6,10 @@
 
 	.DESCRIPTION
 		Returns the list of currently configured DNSSEC trust anchors in the module.
+
+	.EXAMPLE
+		Get-DnssecTrustAnchorStore | Format-Table Zone, KeyTag, Algorithm, DigestType
+		Shows which anchors this session trusts.
 	#>
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }

@@ -1,4 +1,5 @@
-﻿function ConvertTo-ReverseDnsName {
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per address.
+function ConvertTo-ReverseDnsName {
 	<#
     .SYNOPSIS
         Converts an IP address to its reverse DNS name format.
@@ -23,6 +24,9 @@
 		[Parameter(Mandatory)]
 		[string]$IPAddress
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	# Try to parse as IP address
 	$ip = $null

@@ -1,4 +1,5 @@
-﻿function Format-DnssecResult
+﻿# Traced with -Option 5, 6 or 7 only: formatter, runs once per result.
+function Format-DnssecResult
 {
 	<#
 	.SYNOPSIS
@@ -13,6 +14,9 @@
 	param(
 		[psobject]$result
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	if (-not $result)
 	{return 'No result'}

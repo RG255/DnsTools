@@ -27,6 +27,14 @@
 
 		.PARAMETER Trace
 		Enable verbose trace output for debugging DNS resolution.
+
+		.EXAMPLE
+		Resolve-Dnssec -name cloudflare.com
+		Resolves the A records of a signed zone. Valid is True and Status is Secure.
+
+		.EXAMPLE
+		Resolve-Dnssec -name cloudflare.com -type MX | Select-Object Valid, Status, Reason
+		Validates the MX records and shows the verdict with its reason.
 	#>
 	[CmdletBinding()]
 	param(

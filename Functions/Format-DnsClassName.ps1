@@ -1,4 +1,5 @@
-﻿function Format-DnsClassName
+﻿# Traced with -Option 5, 6 or 7 only: formatter, runs once per record.
+function Format-DnsClassName
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[int]$Class
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	$className = ConvertFrom-DnsClassCode -Class $Class
 	return "$className($Class)"

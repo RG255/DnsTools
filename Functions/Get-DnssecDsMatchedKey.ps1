@@ -27,6 +27,7 @@
 		[DnsResourceRecord[]] - the matched DNSKEY records (possibly none).
 	#>
 	[CmdletBinding()]
+	[OutputType([object[]])]
 	param(
 		[Parameter(Mandatory)]
 		[AllowEmptyCollection()]

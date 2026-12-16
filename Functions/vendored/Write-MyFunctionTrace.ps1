@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 6B2748DBD139D70AC6884959CD86B4B1B27B577D050B57CA0F71DBADBC8D42A9] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 F0FBCC989E1481816C5161B3408B68D02785C6754A66AF9D3097DB9935650B0B] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyFunctionTrace
 {
 	<#
@@ -30,13 +30,13 @@ Function Write-MyFunctionTrace
 		at the first statement of the traced function - "-as [Int]" converts best-effort and returns $null
 		(falsy, no exception) instead.
 
-		Do NOT add this to a per-item/stream-processing helper whose whole job is to be invoked once per
-		element of a loop/stream so an ENCLOSING function can assemble one overall result (e.g. a
-		byte-level binary reader's own read methods, called dozens of times while a single higher-level
-		function parses one packet) - trace the enclosing function once; tracing the per-element helper
-		too multiplies log volume for no real diagnostic value. A genuinely recursive traced function
-		(one that calls itself) is NOT this case and should be traced normally - repeated identical
-		Function:/Line: entries are the correct, expected output there.
+		A helper, converter, formatter or high-frequency UI handler (anything that would flood the ordinary
+		log) is stamped with bit 4 instead, so it is written only for -Option 5, 6 or 7:
+
+			If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
+		A genuinely recursive traced function (one that calls itself) is not such a helper and is traced
+		normally. Class methods are not traced.
 
 		Replaces two prior, independent, and both-buggy implementations - retired as part of this change:
 		Write-MyLog.ps1's old -CallStack parameter (string-split a Location property instead of using
@@ -52,9 +52,9 @@ Function Write-MyFunctionTrace
 		$Global:, so a value set before Start-PipeSession is inherited by the spawned elevated server
 		process too (a $Script:/$Global: variable would not cross that process boundary).
 
-		Optional scoping: $env:MyFunctionTraceFilter, a comma-separated list of function names - when set,
-		only those functions are actually written, so tracing can be aimed at one area of interest instead
-		of firing on every instrumented call site in the process at once.
+		Optional scoping: $env:MyFunctionTraceFilter (Enable-MyFunctionTrace -Filter), a comma-separated list
+		of function names, wildcards allowed - when set, only matching functions are written, so tracing can
+		be aimed at one area of interest instead of firing on every instrumented call site at once.
 
 		Optional correlation: $env:MyFunctionTraceSessionId - see Enable-MyFunctionTrace's own doc for how
 		this crosses a NamedPipe elevation boundary via the pipe's own existing serialization channel.
@@ -65,7 +65,8 @@ Function Write-MyFunctionTrace
 		function is wrapped in an outermost silent Catch as a final backstop.
 
 		.PARAMETER Detail
-		Optional free-text annotation appended to the line as ' Detail:[<text>]'. This function does NO
+		Optional free-text annotation appended to the line as ' Detail:[<text>]'; line breaks and other
+		control characters in it are replaced by a space. This function does NO
 		redaction and NO caller checking of its own: the caller decides WHETHER detail is wanted (guard the
 		call with 2 -band ($env:MyFunctionTraceEnabled -as [Int]), so building the text costs nothing when
 		tracing is off) and is responsible for the text being safe to persist in a shared log - only the
@@ -106,16 +107,25 @@ Function Write-MyFunctionTrace
 		If ($Private:_stack.Count -le $Private:_first) { return }
 		$Private:_traced = $Private:_stack[$Private:_first..($Private:_stack.Count - 1)]
 
+		# Helpers called while a catch audit is being recorded are not traced: a failing trace write is itself catch-audited,
+		# so tracing them would loop.
+		If (@($Private:_traced.FunctionName) -contains 'Write-MyCatchAudit') { return }
+
 		If ($env:MyFunctionTraceFilter)
 		{
-			$Private:_allow = @($env:MyFunctionTraceFilter -split ',' | ForEach-Object { $_.Trim() })
-			If ($Private:_traced[0].FunctionName -notin $Private:_allow) { return }
+			# A call from a named block is reported as Name<Begin> / <Process> / <End>: match the plain name as well.
+			$Private:_name = $Private:_traced[0].FunctionName
+			$Private:_plain = $Private:_name -replace '(?<=.)<(Begin|Process|End)>$', ''
+			$Private:_match = @($env:MyFunctionTraceFilter -split ',' | ForEach-Object { $_.Trim() } |
+					Where-Object { $_ -and ($Private:_name -like $_ -or $Private:_plain -like $_) })
+			If ($Private:_match.Count -eq 0) { return }
 		}
 
 		$Private:_line = Format-MyFunctionTraceLine -CallStack $Private:_traced
 
+		# One log line per entry: detail text can carry outside data, so control characters become a space.
 		If ($Detail)
-		{ $Private:_line += (' Detail:[{0}]' -f $Detail) }
+		{ $Private:_line += (' Detail:[{0}]' -f ($Detail -replace '[\x00-\x1F\x7F\x85  ]+', ' ')) }
 
 		Try { Add-Content -LiteralPath (Get-MyFunctionTracePath) -Value $Private:_line -Encoding utf8 -ErrorAction Stop }
 		Catch { Write-MyCatchAudit -Source 'Write-MyFunctionTrace: write to the function-trace log' -ErrorRecord $_ }

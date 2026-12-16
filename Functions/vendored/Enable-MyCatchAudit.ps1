@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 3BF7B7A17FAE69D0CF3121F78F4B026689FE7E5CB2477E4D4E96CA922B3614CC] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 9FA9149B22D1ADEC6B3E3B4CE34DC82D742DC99367F909B4EBEF8FEA27092BFB] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Enable-MyCatchAudit
 {
 	<#

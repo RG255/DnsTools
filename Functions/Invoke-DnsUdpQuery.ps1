@@ -18,6 +18,12 @@
 
 	.PARAMETER TimeoutMs
 		The timeout in milliseconds (default: 3000).
+
+	.EXAMPLE
+		$query = New-DnsQueryPacket -name example.com -type 1
+		$reply = Invoke-DnsUdpQuery -server 1.1.1.1 -query $query
+		(ConvertFrom-DnsPacket -packet $reply).Answer
+		Builds an A query, sends it to a resolver and shows the answer records.
 	#>
 	param(
 		[string]$server,

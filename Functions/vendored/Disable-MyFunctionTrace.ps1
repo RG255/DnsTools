@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Disable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 0CF44B7E704F52052AB13DBDAF9039E8B356406DA2AC4090043261A783B5150D] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Disable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 130C31F0BBE965F529453B70EA7A068D4F9249ED90955EF1C9BD2C2572454C98] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Disable-MyFunctionTrace
 {
 	<#
@@ -12,9 +13,8 @@ Function Disable-MyFunctionTrace
 		Write-MyFunctionTrace's own doc for why that guard is external rather than a self-check inside
 		the writer, and Enable-MyFunctionTrace's own doc for why the env var is a bitmask (2026-09-16).
 
-		Does not clear $env:MyFunctionTraceFilter or $env:MyFunctionTraceSessionId - those are harmless
-		to leave set while tracing is off, and clearing them here would lose a session id you may want to
-		reuse when you next Enable-MyFunctionTrace.
+		Also clears $env:MyFunctionTraceFilter, so an old filter cannot silently hide output next time.
+		Keeps $env:MyFunctionTraceSessionId, so the next Enable-MyFunctionTrace appends to the same log.
 
 		.EXAMPLE
 		Disable-MyFunctionTrace
@@ -22,5 +22,6 @@ Function Disable-MyFunctionTrace
 	[CmdletBinding()]
 	Param ()
 	$env:MyFunctionTraceEnabled = $null
+	$env:MyFunctionTraceFilter = $null
 	Write-Output -InputObject 'Function-call tracing is OFF for this process (the default).'
 }

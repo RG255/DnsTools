@@ -1,4 +1,5 @@
-﻿function Get-RootHintsObject
+﻿# never traced: standalone helper, also run by Deploy\Pre-Deploy.ps1 where Write-MyFunctionTrace is not loaded.
+function Get-RootHintsObject
 {
 	# URI to obtain the authoritative root hints file (TLS-authenticated).
 	$URI_RH = 'https://www.internic.net/domain/named.root'

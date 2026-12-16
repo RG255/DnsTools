@@ -8,6 +8,7 @@ if (-not (Test-Path $OutputPath)) {
 	$null = New-Item -ItemType Directory -Path $OutputPath
 }
 
+# never traced: test fixture script, Write-MyFunctionTrace is not available.
 function Write-Fixture {
 	param(
 		[string]$Name,
@@ -24,6 +25,7 @@ function Write-Fixture {
 # Helper: build typed A/AAAA RDATA using the new Parse API
 # ============================================================
 
+# never traced: test fixture script, Write-MyFunctionTrace is not available.
 function New-ARecordObject {
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory test-fixture object - changes no system state.')]
@@ -36,6 +38,7 @@ function New-ARecordObject {
 	return @{ Bytes = $bytes; Object = $obj }
 }
 
+# never traced: test fixture script, Write-MyFunctionTrace is not available.
 function New-AaaaRecordObject {
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory test-fixture object - changes no system state.')]
@@ -52,6 +55,7 @@ function New-AaaaRecordObject {
 # Helper: minimal A record response
 # ============================================================
 
+# never traced: test fixture script, Write-MyFunctionTrace is not available.
 function New-SimpleAResponse {
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory test-fixture packet - changes no system state.')]
@@ -91,6 +95,7 @@ function New-SimpleAResponse {
 # 0. Compression Fixture
 # ============================================================
 
+# never traced: test fixture script, Write-MyFunctionTrace is not available.
 function New-CompressedNameFixture {
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory test-fixture packet - changes no system state.')]

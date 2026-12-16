@@ -430,7 +430,7 @@ Inception: 2026-01-15 00:00:00 UTC
 
 DNSSEC validation requires trust anchors. The module includes the current IANA root trust anchors. A zone can have more than one
 (the root publishes several key-signing keys, and two are listed while the key is being replaced), and any one of them anchors the root
-DNSKEY set. If validation reports that no root DNSKEY matches a trust anchor, refresh the anchors with the command below. The download is checked against IANA's detached signature (root-anchors.p7s) and the signing chain must end at the ICANN Root CA; `-SkipSignatureCheck` disables this and leaves you trusting the HTTPS download alone. `-WhatIf` is honoured, including with `-Force`. The file lives inside the module folder, so updating an installed copy under Program Files needs an elevated session.
+DNSKEY set. If validation reports that no root DNSKEY matches a trust anchor, refresh the anchors with the command below. The download is checked against IANA's detached signature (root-anchors.p7s) and the signing chain must end at the ICANN Root CA; `-SkipSignatureCheck` disables this and leaves you trusting the HTTPS download alone. `-WhatIf` is honoured, including with `-Force`. The file lives inside the module folder, so that only an administrator can change what the module trusts: updating an installed copy under Program Files needs an elevated session, and without one the command stops with "NOT saved". Installing or updating the module replaces the file with the copy shipped in that release.
 
 ### Update Trust Anchors
 ```powershell
@@ -520,12 +520,28 @@ The `-DoH` parameter requires an HTTPS URL:
 Two optional diagnostics are built in (both shared across modules):
 
 ```powershell
-Enable-MyFunctionTrace -Option 1    # log every instrumented function call for this process (-Option is mandatory, 1-3)
-Disable-MyFunctionTrace
+Enable-MyFunctionTrace -Option 1    # log function calls for this process (-Option is mandatory)
+Enable-MyFunctionTrace -Option 5 -Filter '*Dnssec*'    # include helper functions, matching names only
+Disable-MyFunctionTrace             # turns tracing off and clears the filter
 Enable-MyCatchAudit                 # also echo caught errors live (they are always recorded)
 Get-MyCatchAuditLog                 # list the recorded caught errors
 Show-MyCatchAuditSummary            # grouped summary
 ```
+
+`-Option` 5, 6 and 7 are 1, 2 and 3 plus the helper functions (converters, formatters, per-record helpers); they can write a very large log.
+
+`-Option` 2 (and 3, 6, 7) adds `Detail:[...]` lines that show what was asked and answered:
+
+| Detail | Meaning |
+|---|---|
+| `Query:[name type] Server:[address] Reply:[rcode, record counts]` | One query and the reply |
+| `Query:[name type] Server:[address] Failed:[message]` | A server that could not be used; the next one is tried |
+| `NameserverQuery:[...]` | The same, while finding a nameserver's address |
+| `Trust:[zone] Status:[...] Reason:[...]` | DNSSEC chain of trust, one zone |
+| `Result:[name type] Status:[...] Reason:[...]` | How a lookup ended |
+| `Dnssec:[name type] Status:[...] Details:[...]` | The DNSSEC verdict |
+
+These lines hold the names you looked up and the server addresses, so treat the log accordingly.
 
 Caught errors a non-elevated session cannot save are kept in a spill folder under `%ProgramData%\CatchAudit` and imported by an elevated `Get-MyCatchAuditLog` or a module deploy.
 

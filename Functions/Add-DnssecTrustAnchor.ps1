@@ -21,6 +21,11 @@
 
 	.PARAMETER DigestHex
 		The hexadecimal digest value.
+
+	.EXAMPLE
+		Add-DnssecTrustAnchor -Zone . -keyTag 20326 -Algorithm 8 -DigestType 2 -DigestHex E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D
+		Adds an anchor for this session only; nothing is written to the trust anchor file. The values are IANA's root
+		key 20326, which the shipped file already holds, so here nothing changes.
 	#>
 	param(
 		[string]$Zone,
@@ -30,6 +35,7 @@
 		[string]$DigestHex
 	)
 
+	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 	$trustAnchorsVar = Get-Variable -Name TrustAnchors -Scope Script -ErrorAction SilentlyContinue
 	if (-not $trustAnchorsVar)
 	{$script:TrustAnchors = @{}}

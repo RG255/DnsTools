@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyCatchAuditSpillFolder.ps1 by Sync-SharedUtilities [SHA256 D68B83C264F67C1D223979F0BCA188084602E173569941A974D9CBDC90CBF020] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyCatchAuditSpillFolder.ps1 by Sync-SharedUtilities [SHA256 2055455269873249C0BAB3E970B988361D503223C1635CD62162164759F55F92] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Protect-MyCatchAuditSpillFolder
 {
 	<#
@@ -84,6 +85,7 @@ Function Protect-MyCatchAuditSpillFolder
 		$IsStandardLayout = ((Split-Path -Path $Path -Leaf) -eq 'Spill' -and (Split-Path -Path $CatchAuditFolder -Leaf) -eq 'CatchAudit')
 
 		# Problems with a folder's owner or with being a link; $Folder must exist.
+		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 		Function Get-OwnerLinkProblem
 		{
 			Param ([String]$Folder, [String]$Label)
@@ -99,6 +101,7 @@ Function Protect-MyCatchAuditSpillFolder
 		}
 
 		# Write rights an Allow entry of $Acl gives to anyone outside $TrustedOwner (children count too, so inherit-only entries are included); one text per entry.
+		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 		Function Get-WriteEntryProblem
 		{
 			Param ($Acl, [String]$Label)
@@ -116,6 +119,7 @@ Function Protect-MyCatchAuditSpillFolder
 
 		# The CatchAudit folder: not a link, a trusted owner, protected, nobody but SYSTEM / Administrators may write in it, and the
 		# same for the files directly in it (the persisted log and its archives).
+		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 		Function Get-ParentProblem
 		{
 			Param ([String]$Folder, [Bool]$SkipFiles)
@@ -145,6 +149,7 @@ Function Protect-MyCatchAuditSpillFolder
 			Return @($Found)
 		}
 
+		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 		Function Get-SpillFolderProblem
 		{
 			Param ([String]$Folder, [Bool]$SkipFiles)

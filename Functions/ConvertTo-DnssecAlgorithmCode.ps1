@@ -1,4 +1,5 @@
-﻿function ConvertTo-DnssecAlgorithmCode
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per record.
+function ConvertTo-DnssecAlgorithmCode
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[object]$Algorithm
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	# If already an integer, return it
 	if ($Algorithm -is [int]) {

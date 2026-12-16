@@ -82,7 +82,7 @@
 		$zone = $soa[0].Name.TrimEnd('.').ToLower()
 		# 0.8: the SOA comes from the responder, so it proves nothing unless its zone actually contains the query name.
 		# Without this a signed NSEC/SOA from an unrelated zone (the root, a parent) could be replayed as the proof.
-		if ($zone -ne '' -and $qname -ne $zone -and -not $qname.EndsWith('.' + $zone))
+		if ($zone -ne '' -and $qname -ne $zone -and -not (Test-DnsNameBelow -Name $qname -Ancestor $zone))
 		{return & $mk 'Bogus' $kind "The SOA zone '$zone' does not contain the query name '$qname' - the denial is for a different zone"}
 		# A DS lives in the PARENT zone. A DS-type denial that arrives with the CHILD's own SOA (zone == query name) was
 		# produced by the child, which is not authoritative for DS and so cannot prove it absent.
@@ -154,7 +154,7 @@
 			{return & $mk 'Bogus' $kind "No NSEC covers '$qname'"}
 			$owner = $cover[0].Name.TrimEnd('.').ToLower()
 			$ct = @($cover[0].RDataObject.Types)
-			if ($ct -contains 2 -and $ct -notcontains 6 -and $qname.EndsWith('.' + $owner))
+			if ($ct -contains 2 -and $ct -notcontains 6 -and (Test-DnsNameBelow -Name $qname -Ancestor $owner))
 			{return & $mk 'Bogus' $kind "The covering NSEC at '$owner' is a delegation above '$qname': the name lives in another zone and this is not a proof"}
 			$next = $cover[0].RDataObject.NextDomainName.TrimEnd('.').ToLower()
 
@@ -164,8 +164,8 @@
 			for ($i = 1; $i -lt $labels.Count; $i++)
 			{
 				$candidate = ($labels[$i..($labels.Count - 1)] -join '.')
-				$ownerBelow = ($owner -eq $candidate) -or ($owner.EndsWith('.' + $candidate))
-				$nextBelow = ($next -eq $candidate) -or ($next.EndsWith('.' + $candidate))
+				$ownerBelow = ($owner -eq $candidate) -or (Test-DnsNameBelow -Name $owner -Ancestor $candidate)
+				$nextBelow = ($next -eq $candidate) -or (Test-DnsNameBelow -Name $next -Ancestor $candidate)
 				if ($ownerBelow -or $nextBelow)
 				{
 					$ce = $candidate

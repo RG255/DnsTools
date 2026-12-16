@@ -1,4 +1,5 @@
-﻿function ConvertTo-DnsTypeCode
+﻿# Traced with -Option 5, 6 or 7 only: converter, runs once per record.
+function ConvertTo-DnsTypeCode
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[object]$Type
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	# If already an integer, return it
 	if ($Type -is [int]) {

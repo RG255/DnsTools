@@ -25,6 +25,10 @@
 
 		.PARAMETER Trace
 		Enable verbose trace output for debugging DNSSEC validation.
+
+		.EXAMPLE
+		(Resolve-DnssecChain -name cloudflare.com).Chain.Keys
+		Lists the signing zones whose keys were authenticated on the way to the answer.
 	#>
 	[CmdletBinding()]
 	param(

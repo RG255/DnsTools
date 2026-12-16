@@ -4,6 +4,17 @@
 
 ### Amended 2026-11-24
 
+- Amended 2026-12-13: DNSSEC zone, signer and NSEC-owner checks compare whole labels. A label containing an escaped dot (`x\.example.com`) was treated as if it were inside `example.com`.
+- Amended 2026-12-13: `Update-DnssecTrustAnchorFile` stops with "NOT saved" when it cannot write the file; before, it reported the file as written.
+- Amended 2026-12-13: examples added to the help of `Resolve-Dnssec`, `Resolve-DnssecChain`, `Resolve-DnssecName`, `Test-DnssecName`, the trust-anchor commands, `Invoke-DnsUdpQuery`, `New-DnsQueryPacket` and `ConvertFrom-DnsPacket`.
+- Amended 2026-12-01: removed the unused `Debug\` and `Other\` scratch folders (never part of the module's public surface; they were being deployed). No behaviour change.
+- Amended 2026-12-01: servers of an address family this host cannot use (for example IPv6 without an IPv6 route) are now tried last instead of failing first; trace bit 2 records each query, reply or failure, the DNSSEC chain of trust and every result (`Detail:` lines).
+- Amended 2026-12-01 (vendored files): function-trace `-Detail` text is kept on one line (control characters become a space).
+- Amended 2026-12-01 (vendored files): re-vendored the shared functions: function trace: `-Option` 5, 6 and 7 also trace helper functions, new `Enable-MyFunctionTrace -Filter` (wildcards; cleared by `Disable-MyFunctionTrace`; a plain name also matches a function traced from a `begin` block, which the log shows as `Name<Begin>`), `-Option` values offered on Tab; loading the module no longer leaves VariableNotFound records in `$Error`; output-type declarations added.
+- Amended 2026-12-01: cleared the code-analysis findings (named parameters, unused variables, output-type declarations); no behaviour change.
+- Amended 2026-11-30 (vendored files): re-vendored the catch-audit functions: they no longer leave VariableNotFound records in `$Error` when they create their globals (the first caught error in a process used to show eight of them in the error report).
+- Amended 2026-11-30 (vendored files): re-vendored the shared CommonScripts set; the shared functions carry the guarded function-trace stamp or a `never traced` comment. No behaviour change while tracing is off.
+- Amended 2026-11-30: function trace added to `Add-DnssecTrustAnchor`, `Update-DnsRootHintsFile`, `Update-DnssecTrustAnchorFile` and the root-hints baseline offer; converters, formatters and helper scripts carry a comment saying why they are not traced.
 - Amended 2026-11-26: added `LiveVersion.psd1` (states the live version; read only when no copy sits beside the version folders); the help of `Clear-MyFunctionTraceLog` shows in `Get-Help` again.
 - Amended 2026-11-26: when `Update-DnsRootHintsFile` refuses to elevate, the warning now names the files or folders that failed the admin-only check and why (first three, then a count); a deployed copy is told to correct those permissions instead of "deploy the module".
 - Amended 2026-11-24: catch-audit set is safe under strict mode (the vendored catch-audit functions no longer throw on a global variable that was never set, so a module running under `Set-StrictMode -Version Latest` records and reads back entries; behaviour with strict mode off is unchanged).

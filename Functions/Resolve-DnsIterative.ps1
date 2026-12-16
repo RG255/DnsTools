@@ -377,6 +377,13 @@
 			$dnssecResult = ValidateDnssecResponse -Response $RawResult.Response -QueryName $fqdn -RootServers $RootServers
 		}
 
+		If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+		{
+			Write-MyFunctionTrace -Detail ('Result:[{0} {1}] Status:[{2}] Reason:[{3}]' -f $fqdn, $TypeDisplay, $RawResult.Status, $RawResult.Reason)
+			if ($dnssecResult)
+			{Write-MyFunctionTrace -Detail ('Dnssec:[{0} {1}] Status:[{2}] Details:[{3}]' -f $fqdn, $TypeDisplay, $dnssecResult['Status'], (@($dnssecResult['Details']) -join '; '))}
+		}
+
 		if ($Raw) {
 			if ($dnssecResult) {
 				$RawResult | Add-Member -NotePropertyName 'DnssecValidation' -NotePropertyValue $dnssecResult -Force
@@ -426,7 +433,7 @@
 			$check = $null
 			if (@($Response.Answers).Count -eq 0) {
 				# 0.8: a negative answer is authenticated from its SOA + NSEC/NSEC3 records (see Test-DnssecNegativeResponse).
-				$negCheck = Test-DnssecNegativeResponse -Response $Response -QueryName $fqdn -QueryType $TypeCode -RootServers $RootServers
+				$negCheck = Test-DnssecNegativeResponse -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
 				$check = [pscustomobject]@{
 					Status        = $negCheck.Status
 					Details       = @($negCheck.Details)
@@ -435,7 +442,7 @@
 				}
 			}
 			if ($null -eq $check) {
-				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority @($Response.Authority) -Response $Response -QueryName $fqdn -QueryType $TypeCode -RootServers $RootServers
+				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority @($Response.Authority) -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
 			}
 
 			if ($check.Status -in 'Unsigned', 'Insecure', 'Indeterminate') {
@@ -564,7 +571,7 @@
 		}
 		[void]$visitedServerSets.Add($setKey)
 
-		foreach ($server in $currentServers)
+		foreach ($server in @(Get-DnsServerOrder -Server $currentServers))
 		{
 			try
 			{
@@ -573,6 +580,9 @@
 				$query = New-DnsQueryPacket -name $fqdn -type $TypeCode -DoBit
 				$bytes = Invoke-DnsUdpQuery -server $server -query $query
 				$resp  = ConvertFrom-DnsPacket -packet $bytes
+
+				If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+				{Write-MyFunctionTrace -Detail ('Query:[{0} {1}] Server:[{2}] Reply:[rcode={3} answers={4} authority={5} additional={6}]' -f $fqdn, $TypeDisplay, $server, ($resp.Header.Flags -band 0x000F), @($resp.Answers).Count, @($resp.Authority).Count, @($resp.Additional).Count)}
 
 				if ($resp.Answers -and @($resp.Answers).Count -gt 0) {
 					# Check if we got a CNAME but wanted a different record type
@@ -704,6 +714,8 @@
 				# responded" with nothing anywhere to say otherwise. Verbose keeps the control
 				# flow identical while leaving a trail when every server appears to fail.
 				$lastServerError = "$($_.Exception.Message) (from $server)"
+				If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+				{Write-MyFunctionTrace -Detail ('Query:[{0} {1}] Server:[{2}] Failed:[{3}]' -f $fqdn, $TypeDisplay, $server, $_.Exception.Message)}
 				Write-Verbose -Message ('Resolve-DnsIterative: server query failed, trying next: {0}' -f $_.Exception.Message)
 				Write-MyCatchAudit -Source 'Resolve-DnsIterative: one nameserver in the candidate set failed to query - trying the next one is correct, but this leaves a trail for the every-server-fails case' -ErrorRecord $_
 			}

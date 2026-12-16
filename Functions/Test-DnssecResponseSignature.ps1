@@ -161,7 +161,7 @@
 			foreach ($sigRr in $covering)
 			{
 				$signer = $sigRr.RDataObject.SignerName.TrimEnd('.').ToLower()
-				$isAncestor = ($signer -eq '') -or ($owner -eq $signer) -or $owner.EndsWith('.' + $signer)
+				$isAncestor = ($signer -eq '') -or ($owner -eq $signer) -or (Test-DnsNameBelow -Name $owner -Ancestor $signer)
 				if (-not $isAncestor)
 				{
 					$failure = "RRSIG signer '$signer' is not '$owner' or an ancestor of it"

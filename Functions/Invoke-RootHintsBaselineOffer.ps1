@@ -20,6 +20,7 @@
 		[Int]$TimeoutSeconds = 5
 	)
 
+	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 	if (-not (Get-Variable -Name DnsRootHintsBaselineDiffers -Scope Script -ErrorAction SilentlyContinue))
 	{return}
 	if (-not $script:DnsRootHintsBaselineDiffers)

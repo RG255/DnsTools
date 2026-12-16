@@ -40,7 +40,7 @@
 
 	$Private:Zones = @('.')
 	if ([string]::IsNullOrEmpty($Private:Fqdn)) {
-		return $Private:Zones
+		return [string[]]$Private:Zones
 	}
 
 	$Private:Labels = [DnsBinaryWriter]::SplitName($Private:Fqdn)
@@ -48,5 +48,5 @@
 		$Private:Zones += (($Private:Labels[$Private:i..($Private:Labels.Count - 1)] -join '.') + '.')
 	}
 
-	return $Private:Zones
+	return [string[]]$Private:Zones
 }

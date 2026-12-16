@@ -15,6 +15,14 @@
 
 	.PARAMETER DoBit
 		Set the DNSSEC OK (DO) bit in the EDNS OPT record.
+
+	.EXAMPLE
+		$query = New-DnsQueryPacket -name example.com -type 15
+		Builds an MX query (type 15) in wire format, ready for Invoke-DnsUdpQuery.
+
+	.EXAMPLE
+		$query = New-DnsQueryPacket -name cloudflare.com -DoBit
+		An A query that also asks the server for the DNSSEC records.
 	#>
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory byte array (a wire-format packet) - "New" here means constructs a value, not a system-state change.')]

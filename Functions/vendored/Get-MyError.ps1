@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyError.ps1 by Sync-SharedUtilities [SHA256 1E6BFFEDA4399FACF015D040207D3C59F8238724111AB97CC10DA96B48C26E8B] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyError.ps1 by Sync-SharedUtilities [SHA256 6C04CA4916BD94332C9C521AC78ECBD1C918935972DACECFF4D7A3DBE6475931] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyError
 {
 	<#
@@ -109,6 +110,7 @@ Function Get-MyError
 	#>
 
 	[CmdletBinding(PositionalBinding = $False)]
+	[OutputType([string], [array])]
 	Param (
 		[Int]$Indent = [int]5,
 		[Switch]$Return,
@@ -204,8 +206,19 @@ Function Get-MyError
 				$Private:Value = $Private:CurrentError
 				foreach ($Private:Part in $Private:Prop.Path -split '\.')
 				{
+					# Strict-mode safe read: a missing property (non-ErrorRecord item, no InvocationInfo) reads as $null.
 					if ($null -ne $Private:Value)
-					{ $Private:Value = $Private:Value.$Private:Part }
+					{
+						if ($Private:Value -is [System.Collections.IDictionary])
+						{
+							$Private:Value = if ($Private:Value.Contains($Private:Part)) { $Private:Value[$Private:Part] } else { $null }
+						}
+						else
+						{
+							$Private:PropInfo = $Private:Value.PSObject.Properties[$Private:Part]
+							$Private:Value    = if ($Private:PropInfo) { $Private:PropInfo.Value } else { $null }
+						}
+					}
 				}
 
 				if ($Private:Value)

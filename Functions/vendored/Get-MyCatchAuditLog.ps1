@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 9F85DE431E26E2C6E32A0806B3E8A32444DFE8B3509890FB0EE29BE397EF709E] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 7AE5A7DC2EADA4B2DC66BD92D45AF60D7AAA6AA7374C0DC251C827EE77A9B034] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditLog
 {
 	<#
@@ -63,6 +64,7 @@ Function Get-MyCatchAuditLog
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '',
 		Justification = 'Deliberately process-wide, not per-module - $Global:MyCatchAuditLog is the shared always-on capture every module''s Write-MyCatchAudit writes into, by design (see this function''s own DESCRIPTION).')]
 	[CmdletBinding(SupportsShouldProcess)]
+	[OutputType([object[]])]
 	[OutputType([PSCustomObject[]])]
 	Param ([Switch]$Clear, [Switch]$Persisted, [Switch]$ImportSpill)
 
@@ -137,7 +139,7 @@ Function Get-MyCatchAuditLog
 
 	# Strict-mode safe: nothing has been caught yet in a fresh session, so the globals do not exist (an unset global throws under Set-StrictMode).
 	ForEach ($GlobalName in @('MyCatchAuditLog', 'MyCatchAuditLogDropped'))
-	{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+	{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 	$Private:_result = If ($Global:MyCatchAuditLog) { $Global:MyCatchAuditLog.ToArray() } Else { @() }
 	If ($Clear -and $Global:MyCatchAuditLog) { $Global:MyCatchAuditLog.Clear(); $Global:MyCatchAuditLogDropped = 0 }
 	return $Private:_result

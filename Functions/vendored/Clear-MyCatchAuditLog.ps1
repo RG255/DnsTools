@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Clear-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 4E98C081257F2BCFDED58DAFB6B8CB505DF08A8673EBF24EE4F7A4DC7D54BC18] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Clear-MyCatchAuditLog.ps1 by Sync-SharedUtilities [SHA256 67BBE38D3B7BDB22FCD10D2554AF268E6168A7CDBEEDA1F34CDE9CC711AA2E97] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Clear-MyCatchAuditLog
 {
 	<#

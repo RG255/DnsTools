@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditSummary.ps1 by Sync-SharedUtilities [SHA256 0E9A26C5B04E323BAFFA369777483C90B5710C30D94F3001ECF5901DC6653EAE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditSummary.ps1 by Sync-SharedUtilities [SHA256 88FD2EF729F06A28B9A281D093456848830B5DD4B8730D29A13500F0C21B69CA] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Show-MyCatchAuditSummary
 {
 	<#
@@ -65,7 +66,7 @@ Function Show-MyCatchAuditSummary
 
 	# Strict-mode safe: create the counters read below (as $null) when nothing was ever dropped, since an unset global throws under Set-StrictMode.
 	ForEach ($GlobalName in @('MyCatchAuditLogDropped', 'MyCatchAuditUnpersistedDropped', 'MyCatchAuditSpillDropped'))
-	{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+	{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 	$Private:_logDropped = [Int]$Global:MyCatchAuditLogDropped
 	# Get-MyCatchAuditLog imports the spill files first when this process is elevated, and with -ImportSpill offers the
 	# elevated import. Whatever is STILL waiting in the spill folder afterwards (a non-elevated caller, or an import that

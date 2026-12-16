@@ -35,6 +35,7 @@
 		[Switch]$Refresh
 	)
 
+	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 	$null = $Refresh
 
 	$modRoot    = Split-Path -Path $PSScriptRoot -Parent

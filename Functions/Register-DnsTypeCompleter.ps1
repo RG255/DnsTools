@@ -1,4 +1,5 @@
-﻿Function Register-DnsTypeCompleter
+﻿# never traced: runs while the module is loading, before the vendored Write-MyFunctionTrace is dot-sourced.
+Function Register-DnsTypeCompleter
 {
 	<#
 		.SYNOPSIS
@@ -39,6 +40,9 @@
 		completion here is a convenience for the less common case of asking for it directly through
 		-Type, not a suggestion that it is the primary path.
 	#>
+	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Register-ArgumentCompleter passes these five completer arguments by position.')]
+	param()
+
 	Register-ArgumentCompleter -CommandName 'Resolve-DnsIterative', 'ConvertTo-DnsTypeCode' -ParameterName 'Type' -ScriptBlock {
 		param($CommandName, $ParameterName, $WordToComplete, $CommandAst, $FakeBoundParameters)
 		$script:QtypeMap.Keys |

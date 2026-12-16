@@ -1,4 +1,5 @@
-﻿function Format-DnsTypeName
+﻿# Traced with -Option 5, 6 or 7 only: formatter, runs once per record.
+function Format-DnsTypeName
 {
 	<#
 	.SYNOPSIS
@@ -25,6 +26,9 @@
 		[Parameter(Mandatory)]
 		[int]$Type
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	$typeName = ConvertFrom-DnsTypeCode -Type $Type
 	return "$typeName($Type)"

@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Read-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 23A0FA9740BD7C184E49A6E993C164EF069E39AB68EAE0011D480B617E2CBCA4] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Read-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 EF6312752D902E914D4B6837CDB3E59E54C689B44251E19E9BA623B26A7B7E49] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Read-MyCatchAuditSpill
 {
 	<#
@@ -58,6 +59,7 @@ Function Read-MyCatchAuditSpill
 	$Rejected = New-Object System.Collections.Generic.List[Object]
 	$Totals = @{ Duplicates = 0; Rejected = 0; NotExamined = 0; Hidden = 0 }
 
+	# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 	Function Add-Reject
 	{
 		Param ([String]$File, [Int]$Line, [String]$Reason)
@@ -66,6 +68,7 @@ Function Read-MyCatchAuditSpill
 	}
 
 	# Why this line is not acceptable, or '' with the rebuilt record in $Out.
+	# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 	Function Test-SpillLine
 	{
 		Param ([String]$Text)

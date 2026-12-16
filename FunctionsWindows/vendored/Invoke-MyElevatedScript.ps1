@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Invoke-MyElevatedScript.ps1 by Sync-SharedUtilities [SHA256 843494BC8CFBDD15DE5E9BDE3939BEB50872A0D9AD62410B0906BEB84F3432B9] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Invoke-MyElevatedScript.ps1 by Sync-SharedUtilities [SHA256 4705766082D855EF1B0F914C56AB19FB873C1B088639E9AC61ED4A37D91962AD] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function New-MyDirectoryWithAcl
 {
 	# Creates a directory WITH its security descriptor in one call, so there is no moment when it exists with inherited permissions.
@@ -106,6 +106,7 @@ Function Write-MyLockedWorkFile
 	}
 }
 
+# Traced with -Option 5, 6 or 7 only: helper of the traced Invoke-MyElevatedScript, runs once per launch.
 Function Remove-MyStaleWorkFolder
 {
 	# Removes Invoke-MyElevatedScript work folders older than a day (a declined UAC prompt leaves one that its creator cannot delete).
@@ -113,6 +114,9 @@ Function Remove-MyStaleWorkFolder
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Internal housekeeping helper; best-effort by design.')]
 	[CmdletBinding()]
 	Param ([Parameter(Mandatory)][string]$Root)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 	try
 	{
 		foreach ($Dir in @(Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction Stop))
@@ -165,6 +169,8 @@ Function Invoke-MyElevatedScript
 		[ValidateNotNull()]
 		[String[]]$ScriptLines
 	)
+
+	If ((1 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
 
 	$Private:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 	$Private:Code = 3

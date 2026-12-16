@@ -12,6 +12,14 @@
 
 	.PARAMETER type
 		The DNS record type to query (default: 1 = A record).
+
+	.EXAMPLE
+		Resolve-DnssecName -name cloudflare.com
+		Validated lookup of the A records.
+
+	.EXAMPLE
+		Resolve-DnssecName -name cloudflare.com -type 28
+		The same for AAAA records. The type is given as its number here (28 = AAAA).
 	#>
 	param(
 		[string]$name,

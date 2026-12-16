@@ -1,4 +1,5 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 0559E222F4DF1A365CE64D3D3607A52400B26BA277CF5EFEECDE24865C985C2F] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 0D65BB496CFCBAA8717C1E6E65EF617C9A796593F49E95A6251FCF72028FBD89] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Enable-MyFunctionTrace
 {
 	<#
@@ -29,7 +30,9 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 		          request it runs, and any consuming module for its own operation steps) pass a short
 		          Detail:[...] text to Write-MyFunctionTrace's -Detail parameter - see that function's own
 		          doc comment. Without bit 1 this gives just the meaningful steps, none of the plumbing.
-		  Bit 4+ reserved, undesigned - extend by adding a new bit here, not by inventing a second env var.
+		  Bit 4 = helper tracing: per-item helpers, converters, formatters and high-frequency UI handlers,
+		          which would flood the ordinary log. Add it to another bit (5, 6 or 7).
+		  Bit 8+ reserved, undesigned - extend by adding a new bit here, not by inventing a second env var.
 		Every guard site must use "-as [Int]" (not a bare [Int] cast, not raw -band/-bor on the string
 		directly) - confirmed empirically that a non-numeric env var value (a stray typo, e.g. 'garbage')
 		makes a raw -band/-bor THROW a terminating System.Int32 conversion error at the guard itself,
@@ -57,7 +60,8 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 		same-privilege case this function's own inheritance claim was only ever true for.
 
 		Related toggles (not set by this function):
-		- $env:MyFunctionTraceFilter - comma-separated function names; when set, only those are written.
+		- $env:MyFunctionTraceFilter - comma-separated function names, wildcards allowed; when set, only
+		  matching functions are written. Set it with -Filter.
 		- $env:MyFunctionTraceSessionId - correlates one logical operation across BOTH processes of a
 		  NamedPipe session (which otherwise have different Pids and so cannot be told apart by Pid
 		  alone), and (2026-09-20) names this window's trace file. This function now creates one
@@ -72,19 +76,25 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 
 		.PARAMETER Option
 		REQUIRED (2026-09-20: no default any more - say which bits you want). Bitmask written to
-		$env:MyFunctionTraceEnabled, 1 to 3:
+		$env:MyFunctionTraceEnabled:
 		  1 = ordinary per-function call tracing (the full, noisy call flow)
 		  2 = curated action detail only (the meaningful steps, no plumbing)
 		  3 = both
-		Use Disable-MyFunctionTrace to turn tracing off (0 is not accepted here). The value is echoed
-		back in the one confirmation line as Option=N, which is what was enabled.
+		  5 = 1 plus helper functions
+		  6 = 2 plus helper functions
+		  7 = everything
+		Helper tracing (5, 6, 7) can write a very large log and slow the traced operation; narrow it with
+		-Filter. Use Disable-MyFunctionTrace to turn tracing off (0 is not accepted here). The value is
+		echoed back in the one confirmation line as Option=N, which is what was enabled.
 
-		ValidateRange caps this at 3 (1+2), the highest combination of CURRENTLY DEFINED bits - matches
-		the same convention NamedPipe's own $InfoDisplay parameter already uses (its range caps at 15,
-		the sum of its own currently-defined bits, not open-ended). This is a deliberate maintenance
-		cost, not an oversight: the next bit added to this facility (bit 4+, see this function's own
-		.DESCRIPTION) must widen this range as part of that same change, or -Option would silently
-		reject the very value that change is meant to enable.
+		.PARAMETER Filter
+		Only write functions whose name matches one of these; wildcards allowed (for example *Dnssec*).
+		Sets $env:MyFunctionTraceFilter. When omitted, a filter already set stays in force and is named in
+		the confirmation line. Disable-MyFunctionTrace clears it. A NamedPipe elevated server gets the
+		filter in force when its session is started.
+
+		ValidateSet lists the valid combinations of the CURRENTLY DEFINED bits, so Tab offers them after
+		-Option. A change that defines a new bit must add its combinations to this list.
 
 		.PARAMETER NewSession
 		Start a fresh trace file for this window even if a session id is already set. Each Enable call
@@ -105,14 +115,21 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 		Enable-MyFunctionTrace -Option 3
 		# ordinary tracing AND the curated action detail (Get-SBResult request text, plus any consumer's own steps)
 		Disable-MyFunctionTrace
+		.EXAMPLE
+		Enable-MyFunctionTrace -Option 5 -Filter '*Dnssec*', 'Resolve-DnsIterative'
+		# ordinary and helper tracing, for matching functions only
+		Disable-MyFunctionTrace
 	#>
 	[CmdletBinding()]
 	Param (
-		[Parameter(Mandatory, HelpMessage = 'Bitmask: 1=ordinary tracing, 2=curated action detail, 3=both')]
-		[ValidateRange(1, 3)]
+		[Parameter(Mandatory, HelpMessage = '1=ordinary tracing, 2=action detail, 3=both; 5, 6, 7 = the same plus helper functions')]
+		[ValidateSet(1, 2, 3, 5, 6, 7)]
 		[Int]$Option,
+		[ValidateNotNullOrEmpty()]
+		[String[]]$Filter,
 		[Switch]$NewSession
 	)
+	If ($Filter) { $env:MyFunctionTraceFilter = $Filter -join ',' }
 	# Set the session id FIRST: Get-MyFunctionTracePath derives the log file name from it.
 	If ($NewSession -or -not $env:MyFunctionTraceSessionId)
 	{ $env:MyFunctionTraceSessionId = [Guid]::NewGuid().ToString('N').Substring(0, 8) }
@@ -147,5 +164,6 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 		Catch { Write-MyCatchAudit -Source 'Enable-MyFunctionTrace: checking the trace folder ACL' -ErrorRecord $_ }
 	}
 
-	Write-Output -InputObject ('Function-call tracing is ON (Option={0}) for this process. Log: {1}' -f $Option, $Private:LogPath)
+	$Private:FilterText = If ($env:MyFunctionTraceFilter) { ' Filter: {0}.' -f $env:MyFunctionTraceFilter } Else { '' }
+	Write-Output -InputObject ('Function-call tracing is ON (Option={0}) for this process.{1} Log: {2}' -f $Option, $Private:FilterText, $Private:LogPath)
 }

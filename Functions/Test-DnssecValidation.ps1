@@ -42,8 +42,12 @@
 	$targetValid = $false   # set from the target-record validation; PASSED needs it too
 
 	# Helper function to add report entries
+	# Traced with -Option 5, 6 or 7 only: runs once per report row.
 	function Add-ReportEntry {
 		param([string]$Section, [string]$Message, [string]$Level = 'INFO')
+
+		If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 		$entry = [PSCustomObject]@{
 			Timestamp = Get-Date
 			Section   = $Section
@@ -62,8 +66,12 @@
 	}
 
 	# Helper function to format hex strings
+	# Traced with -Option 5, 6 or 7 only: formatter, runs once per byte array shown.
 	function Format-HexString {
 		param([byte[]]$bytes, [int]$maxLength = 32)
+
+		If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 		if (-not $bytes) { return 'null' }
 		$hex = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
 		if ($hex.Length -gt $maxLength) {

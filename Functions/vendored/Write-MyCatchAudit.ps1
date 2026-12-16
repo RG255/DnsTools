@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 26DDF31E963C3218D0645FAD921B84B45AABC50E64A58E994101109BC712F2F7] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 7C0B9599E3DABBD8E362CCC05E01B9170110BC071BAEBEBAA541FD8F947E3A2E] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyCatchAudit
 {
 	<#
@@ -115,7 +115,7 @@ Function Write-MyCatchAudit
 	{
 		# Strict-mode safe: reading a global that was never set throws under Set-StrictMode, so create the ones read below (as $null) first.
 		ForEach ($GlobalName in @('MyCatchAuditLog', 'MyCatchAuditLogDropped', 'MyCatchAuditUnpersisted', 'MyCatchAuditUnpersistedDropped', 'MyCatchAuditUnpersistedOverflowWarned', 'MyCatchAuditSpilled', 'MyCatchAuditRelayAvailable', 'MyCatchAuditSpillFailWarned'))
-		{ If (-not (Get-Variable -Name $GlobalName -Scope Global -ErrorAction SilentlyContinue)) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+		{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
 
 		$Private:_callerFrame = (Get-PSCallStack)[1]
 		$Private:_callerLocation = If ($Private:_callerFrame)

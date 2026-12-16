@@ -72,7 +72,7 @@
 		}
 		$null = $visitedServerSets.Add($setKey)
 
-		foreach ($server in $currentServers)
+		foreach ($server in @(Get-DnsServerOrder -Server $currentServers))
 		{
 			try
 			{
@@ -87,6 +87,8 @@
 					$resp  = ConvertFrom-DnsPacket -packet $bytes
 
 					Write-Verbose -Message "Received response: Q=$($resp.Questions[0].Name) AUTH=$(@($resp.Authority).Count)"
+					If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+					{Write-MyFunctionTrace -Detail ('NameserverQuery:[{0} type={1}] Server:[{2}] Reply:[rcode={3} answers={4} authority={5} additional={6}]' -f $target, $qType, $server, ($resp.Header.Flags -band 0x000F), @($resp.Answers).Count, @($resp.Authority).Count, @($resp.Additional).Count)}
 
 					# 0.8: accept an address only for the name asked about or a name reached from it through CNAMEs in
 					# this same answer; an A/AAAA for any other owner is ignored (it was accepted for any owner).
@@ -187,6 +189,8 @@
 				# returns $null on total failure - so the caller sees "could not resolve" with no way
 				# to tell an unreachable server from a bug. Verbose leaves a trail, flow unchanged.
 				Write-Verbose -Message ('Resolve-NameserverAddress: server query failed, trying next: {0}' -f $_.Exception.Message)
+				If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+				{Write-MyFunctionTrace -Detail ('NameserverQuery:[{0}] Server:[{1}] Failed:[{2}]' -f $target, $server, $_.Exception.Message)}
 				Write-MyCatchAudit -Source 'Resolve-NameserverAddress: one candidate nameserver failed to query - trying the next is correct, but the function returns $null on total failure with no way to tell an unreachable server from a bug' -ErrorRecord $_
 			}
 		}

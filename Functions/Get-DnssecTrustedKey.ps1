@@ -69,12 +69,14 @@
 		{$result = Get-DnssecChildTrust -Bare $bare -CacheKey $cacheKey -RootServers $RootServers -Cache $Cache}
 
 		$Cache[$cacheKey] = $result
+		If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
+		{Write-MyFunctionTrace -Detail ('Trust:[{0}] Status:[{1}] Reason:[{2}]' -f $cacheKey, $result.Status, $result.Reason)}
 		return $result
 	}
 	catch
 	{
 		Write-MyCatchAudit -Source "Get-DnssecTrustedKey: unexpected error authenticating zone '$Zone'" -ErrorRecord $_
-		return New-DnssecTrustResult 'Indeterminate' "Unexpected error authenticating '$Zone': $($_.Exception.Message)" @() @()
+		return New-DnssecTrustResult -Status 'Indeterminate' -Reason "Unexpected error authenticating '$Zone': $($_.Exception.Message)" -Keys @() -Ds @()
 	}
 }
 
@@ -100,7 +102,7 @@ function Get-DnssecRootTrust
 			$anchors = @(Get-RootTrustAnchor)
 		}
 		if ($anchors.Count -eq 0)
-		{return New-DnssecTrustResult 'Indeterminate' 'No root trust anchor is configured' @() @()}
+		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason 'No root trust anchor is configured' -Keys @() -Ds @()}
 
 		$resp = $null
 		foreach ($server in @(Select-DnssecRootServer -RootServers $RootServers))
@@ -119,29 +121,29 @@ function Get-DnssecRootTrust
 			{Write-MyCatchAudit -Source 'Get-DnssecRootTrust: one root server failed to return the root DNSKEY RRset - trying the next is correct' -ErrorRecord $_}
 		}
 		if ($null -eq $resp)
-		{return New-DnssecTrustResult 'Indeterminate' 'Could not retrieve the root DNSKEY RRset from any root server' @() @()}
+		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason 'Could not retrieve the root DNSKEY RRset from any root server' -Keys @() -Ds @()}
 
 		# Only DNSKEYs owned by the root itself (the child walk filters by owner for the same reason: one RRset, one owner).
 		$keys = @($resp.Answers | Where-Object -FilterScript { $_.Type -eq 48 -and $_.Name.TrimEnd('.') -eq '' })
 		$sigs = @($resp.Answers | Where-Object -FilterScript { $_.Type -eq 46 })
 		$anchored = @($keys | Where-Object -FilterScript { Test-DnssecAnchoredDnskey -Zone '.' -Dnskey $_.RDataObject })
 		if ($anchored.Count -eq 0)
-		{return New-DnssecTrustResult 'Bogus' 'No root DNSKEY matches a configured trust anchor' @() @()}
+		{return New-DnssecTrustResult -Status 'Bogus' -Reason 'No root DNSKEY matches a configured trust anchor' -Keys @() -Ds @()}
 
 		$sigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $sigs -KeyRecords $anchored -ZoneName ''
 		# A root signature made with an algorithm we cannot verify means we can say nothing about the root (the root cannot be
 		# "unsigned"), so that is Indeterminate rather than Bogus.
 		if (-not $sigCheck.Valid -and $sigCheck.Unsupported)
-		{return New-DnssecTrustResult 'Indeterminate' "The root DNSKEY RRset is signed with an algorithm this module cannot verify: $($sigCheck.Reason)" @() @()}
+		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "The root DNSKEY RRset is signed with an algorithm this module cannot verify: $($sigCheck.Reason)" -Keys @() -Ds @()}
 		if (-not $sigCheck.Valid)
-		{return New-DnssecTrustResult 'Bogus' "Root DNSKEY RRset is not validly signed by an anchored key: $($sigCheck.Reason)" @() @()}
+		{return New-DnssecTrustResult -Status 'Bogus' -Reason "Root DNSKEY RRset is not validly signed by an anchored key: $($sigCheck.Reason)" -Keys @() -Ds @()}
 
-		return New-DnssecTrustResult 'Secure' 'Root DNSKEY RRset anchored and signed' $keys @()
+		return New-DnssecTrustResult -Status 'Secure' -Reason 'Root DNSKEY RRset anchored and signed' -Keys $keys -Ds @()
 	}
 	catch
 	{
 		Write-MyCatchAudit -Source 'Get-DnssecRootTrust: unexpected error anchoring the root' -ErrorRecord $_
-		return New-DnssecTrustResult 'Indeterminate' "Unexpected error anchoring the root: $($_.Exception.Message)" @() @()
+		return New-DnssecTrustResult -Status 'Indeterminate' -Reason "Unexpected error anchoring the root: $($_.Exception.Message)" -Keys @() -Ds @()
 	}
 }
 
@@ -177,11 +179,11 @@ function Get-DnssecChildTrust
 
 		$parentTrust = Get-DnssecTrustedKey -Zone $parent -RootServers $RootServers -Cache $Cache
 		if ($parentTrust.Status -ne 'Secure')
-		{return New-DnssecTrustResult $parentTrust.Status "Parent zone '$parent' is not authenticated: $($parentTrust.Reason)" @() @()}
+		{return New-DnssecTrustResult -Status $parentTrust.Status -Reason "Parent zone '$parent' is not authenticated: $($parentTrust.Reason)" -Keys @() -Ds @()}
 
 		$dsResult = Resolve-DnsIterative -Name $Bare -Type 43 -RootServers $RootServers -Raw
 		if ($dsResult.Status -ne 'Final')
-		{return New-DnssecTrustResult 'Indeterminate' "DS lookup for '$CacheKey' did not return an answer (no DS published, or lookup failed): $($dsResult.Reason)" @() @()}
+		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "DS lookup for '$CacheKey' did not return an answer (no DS published, or lookup failed): $($dsResult.Reason)" -Keys @() -Ds @()}
 
 		$dsRecords = @($dsResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 43 -and $_.Name.TrimEnd('.').ToLower() -eq $Bare })
 		$dsSigs = @($dsResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 46 })
@@ -191,16 +193,16 @@ function Get-DnssecChildTrust
 			# stripped DS, so it is Indeterminate, never Insecure.
 			$absence = Test-DnssecDsAbsence -Zone $Bare -ParentZone $parent -ParentKeys $parentTrust.Dnskeys -Response $dsResult.Response
 			if ($absence.Proven)
-			{return New-DnssecTrustResult 'Insecure' "'$CacheKey' is an insecure delegation: $($absence.Reason)" @() @()}
-			return New-DnssecTrustResult 'Indeterminate' "No DS records published for '$CacheKey' and the absence is not proven: $($absence.Reason)" @() @()
+			{return New-DnssecTrustResult -Status 'Insecure' -Reason "'$CacheKey' is an insecure delegation: $($absence.Reason)" -Keys @() -Ds @()}
+			return New-DnssecTrustResult -Status 'Indeterminate' -Reason "No DS records published for '$CacheKey' and the absence is not proven: $($absence.Reason)" -Keys @() -Ds @()
 		}
 
 		$dsSigCheck = Test-DnssecRrsetSignature -Rrset $dsRecords -Rrsigs $dsSigs -KeyRecords $parentTrust.Dnskeys -ZoneName $parent
 		# RFC 4035 5.2: a parent signature we cannot verify makes the delegation unsigned for us (Insecure), not an attack.
 		if (-not $dsSigCheck.Valid -and $dsSigCheck.Unsupported)
-		{return New-DnssecTrustResult 'Insecure' "The DS RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($dsSigCheck.Reason)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Insecure' -Reason "The DS RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($dsSigCheck.Reason)" -Keys @() -Ds $dsRecords}
 		if (-not $dsSigCheck.Valid)
-		{return New-DnssecTrustResult 'Bogus' "DS RRset for '$CacheKey' is not validly signed by parent '$parent': $($dsSigCheck.Reason)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Bogus' -Reason "DS RRset for '$CacheKey' is not validly signed by parent '$parent': $($dsSigCheck.Reason)" -Keys @() -Ds $dsRecords}
 
 		# RFC 4035 5.2 / RFC 6840 5.2: if every DS uses an algorithm or digest type we cannot handle, the delegation is treated as
 		# unsigned (Insecure), not bogus - we simply cannot say anything more.
@@ -209,33 +211,34 @@ function Get-DnssecChildTrust
 				$d -is [DnsDsRecord] -and $d.DigestType -ne 0 -and (Test-DnssecAlgorithmSupported -Algorithm ([int]$d.Algorithm)) -and (Test-DnssecAlgorithmSupported -DigestType ([int]$d.DigestType))
 			})
 		if ($usableDs.Count -eq 0)
-		{return New-DnssecTrustResult 'Insecure' "All DS records for '$CacheKey' use an unsupported algorithm or digest type (RSA/SHA-1 and DS digest type 1 are not accepted); treated as an unsigned delegation (RFC 4035 section 5.2)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Insecure' -Reason "All DS records for '$CacheKey' use an unsupported algorithm or digest type (RSA/SHA-1 and DS digest type 1 are not accepted); treated as an unsigned delegation (RFC 4035 section 5.2)" -Keys @() -Ds $dsRecords}
 
 		$keyResult = Resolve-DnsIterative -Name $Bare -Type 48 -RootServers $RootServers -Raw
 		if ($keyResult.Status -ne 'Final')
-		{return New-DnssecTrustResult 'Indeterminate' "DNSKEY lookup for '$CacheKey' failed: $($keyResult.Reason)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "DNSKEY lookup for '$CacheKey' failed: $($keyResult.Reason)" -Keys @() -Ds $dsRecords}
 
 		$keys = @($keyResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 48 -and $_.Name.TrimEnd('.').ToLower() -eq $Bare })
 		$keySigs = @($keyResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 46 })
 		$dsMatched = @(Get-DnssecDsMatchedKey -DsRecords $dsRecords -DnskeyRecords $keys -Zone $Bare)
 		if ($dsMatched.Count -eq 0)
-		{return New-DnssecTrustResult 'Bogus' "No DNSKEY in '$CacheKey' is authenticated by its DS records (secure delegation failure)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Bogus' -Reason "No DNSKEY in '$CacheKey' is authenticated by its DS records (secure delegation failure)" -Keys @() -Ds $dsRecords}
 
 		$keySigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $keySigs -KeyRecords $dsMatched -ZoneName $Bare
 		if (-not $keySigCheck.Valid -and $keySigCheck.Unsupported)
-		{return New-DnssecTrustResult 'Insecure' "The DNSKEY RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($keySigCheck.Reason)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Insecure' -Reason "The DNSKEY RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($keySigCheck.Reason)" -Keys @() -Ds $dsRecords}
 		if (-not $keySigCheck.Valid)
-		{return New-DnssecTrustResult 'Bogus' "DNSKEY RRset for '$CacheKey' is not validly signed by a DS-authenticated key: $($keySigCheck.Reason)" @() $dsRecords}
+		{return New-DnssecTrustResult -Status 'Bogus' -Reason "DNSKEY RRset for '$CacheKey' is not validly signed by a DS-authenticated key: $($keySigCheck.Reason)" -Keys @() -Ds $dsRecords}
 
-		return New-DnssecTrustResult 'Secure' "DNSKEY RRset for '$CacheKey' authenticated via DS" $keys $dsRecords
+		return New-DnssecTrustResult -Status 'Secure' -Reason "DNSKEY RRset for '$CacheKey' authenticated via DS" -Keys $keys -Ds $dsRecords
 	}
 	catch
 	{
 		Write-MyCatchAudit -Source "Get-DnssecChildTrust: unexpected error authenticating '$Bare'" -ErrorRecord $_
-		return New-DnssecTrustResult 'Indeterminate' "Unexpected error authenticating '$Bare': $($_.Exception.Message)" @() @()
+		return New-DnssecTrustResult -Status 'Indeterminate' -Reason "Unexpected error authenticating '$Bare': $($_.Exception.Message)" -Keys @() -Ds @()
 	}
 }
 
+# Traced with -Option 5, 6 or 7 only: formatter only (builds the result object).
 function New-DnssecTrustResult
 {
 	# Internal: the result shape shared by Get-DnssecTrustedKey and its helpers.
@@ -243,6 +246,9 @@ function New-DnssecTrustResult
 		Justification = 'Builds and returns an in-memory object; New here means constructs a value, not a system-state change.')]
 	[CmdletBinding()]
 	param($Status, $Reason, $Keys, $Ds)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	[pscustomobject]@{
 		Status    = $Status

@@ -12,6 +12,14 @@
 
 	.PARAMETER type
 		The DNS record type to query (default: 1 = A record).
+
+	.EXAMPLE
+		Test-DnssecName -name cloudflare.com
+		Returns True.
+
+	.EXAMPLE
+		Test-DnssecName -name dnssec-failed.org
+		Returns False: the zone is deliberately broken.
 	#>
 	param(
 		[string]$name,

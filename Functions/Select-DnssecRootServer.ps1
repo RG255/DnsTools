@@ -19,6 +19,7 @@
 		.OUTPUTS
 		[string[]]
 	#>
+	[OutputType([object[]])]
 	[CmdletBinding()]
 	[OutputType([string[]])]
 	param(

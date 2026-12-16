@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 A1EBEB24DAD2FF911F83FAF6D56963C58F92E63B672EACB9DB632E736D8ED076] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 8DD49A6BF12D2145890FBB8D66172BA73188621F569F093DE462D4A0F5B649D5] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Invoke-FileManagement
 {
 	<#
@@ -80,6 +80,8 @@ Function Invoke-FileManagement
 		[Int]$LogLevel         = [int]0,
 		[String]$Encoding      = 'UTF8'
 	)
+
+	If ((1 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
 
 	if ($Size -gt [int]0)
 	{ $Private:Option = 'Size' }

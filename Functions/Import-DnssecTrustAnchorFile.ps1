@@ -9,6 +9,10 @@
 
 	.PARAMETER Path
 		The path to the JSON file containing trust anchors.
+
+	.EXAMPLE
+		Import-DnssecTrustAnchorFile -Path .\trust-anchors.json
+		Loads the anchors in the file; for each zone in it they replace the anchors held in this session.
 	#>
 	param(
 		[string]$Path

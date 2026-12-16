@@ -43,6 +43,7 @@ Describe 'DnsTools.psm1 generation and install layout' {
 		$psd1 = Join-Path -Path $dest -ChildPath 'DnsTools.psd1'
 		$cmd = "`$ErrorActionPreference='Stop'; try { `$m = Import-Module -Name '$psd1' -Force -PassThru -WarningAction SilentlyContinue; 'RESULT name={0} cmds={1} vars={2}' -f `$m.Name, `$m.ExportedCommands.Count, `$m.ExportedVariables.Count } catch { 'IMPORTFAILED ' + `$_.Exception.Message }"
 		$out = & $script:Exe -NoProfile -NonInteractive -Command $cmd *>&1 | Out-String
-		$out | Should -Match 'RESULT name=DnsTools cmds=35 vars=67'
+		# One line, so a failure reports everything the child printed (runners show only the first line of a message).
+		($out.Trim() -replace '\s*\r?\n\s*', ' ') | Should -Match 'RESULT name=DnsTools cmds=35 vars=67'
 	}
 }

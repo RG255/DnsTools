@@ -1,4 +1,5 @@
-﻿function Format-DnsResponse
+﻿# Traced with -Option 5, 6 or 7 only: formatter, runs once per result.
+function Format-DnsResponse
 {
 	<#
 	.SYNOPSIS
@@ -26,6 +27,9 @@
 		[ValidateSet('Answer', 'Authority', 'Additional')]
 		[string]$Section
 	)
+
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
+
 
 	foreach ($record in $Records) {
 		$baseProps = [ordered]@{
