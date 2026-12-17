@@ -586,6 +586,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.1**: DoH certificate revocation checking, `-RequireRevocationStatus` and the DoH `Tls` details now work (in 0.9.0 the certificate callback could not be attached, so DoH checked no revocation). See CHANGELOG.md.
 - **0.9**: security hardening. A forged signature of an unsupported algorithm or key size can no longer turn a signed zone's answer into `Insecure`; referrals, answer records and glue are checked against the zone of the server that sent them; record data is parsed strictly within its declared length; the trust anchor file is replaced only after the new one is checked; DoH certificate policy and results are kept per request; DoT / DoH lookups no longer load the root server list; denial proofs reject delegation and DNAME closest enclosers, unsigned answers are checked for every owner name, and compression pointers and nameserver lookups are bounded (further nameserver names are tried when the first servers all fail); an answer without signatures is `Unsigned` only when proven, otherwise `Indeterminate`. See CHANGELOG.md.
 - **0.8**: DNSSEC validation rebuilt on a real chain of trust (keys authenticated from the root trust anchor; an invalid signature is now
   actually rejected); authenticated NXDOMAIN/NODATA and insecure-delegation proofs (NSEC and NSEC3); algorithms 5, 7, 10, 14 and 15 added;

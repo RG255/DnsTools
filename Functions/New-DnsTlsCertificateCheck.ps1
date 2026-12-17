@@ -238,7 +238,9 @@ namespace DnsToolsNative09
 		$callbackType = 'System.Func`5[System.Net.Http.HttpRequestMessage,System.Security.Cryptography.X509Certificates.X509Certificate2,System.Security.Cryptography.X509Certificates.X509Chain,System.Net.Security.SslPolicyErrors,System.Boolean]' -as [type]
 		if ($null -eq $callbackType)
 		{throw 'the certificate callback type is not available on this platform'}
-		$HttpHandler.ServerCertificateCustomValidationCallback = [System.Delegate]::CreateDelegate($callbackType, $check, 'ValidateHttp')
+		# Bound by MethodInfo: the (type, target, method NAME) overload fails on both editions.
+		$validateMethod = $check.GetType().GetMethod('ValidateHttp')
+		$HttpHandler.ServerCertificateCustomValidationCallback = [System.Delegate]::CreateDelegate($callbackType, $check, $validateMethod)
 	}
 
 	return $check

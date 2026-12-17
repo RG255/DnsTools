@@ -1,5 +1,13 @@
 ﻿# DnsTools Changelog
 
+## v0.9.1
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.1).
+
+### Fixes
+- **DoH certificate revocation checking is now actually active.** The certificate callback was bound to the HTTP handler by method name, which fails on both Windows PowerShell 5.1 and PowerShell 7; the DoH client caught that and carried on without the callback, so in 0.9.0 and earlier a DoH connection checked no revocation, did not honour `-RequireRevocationStatus` and returned no `Tls` details from the handshake. The failure was recorded in the catch audit ("this platform cannot take a certificate callback on the HTTP handler"). The callback is now bound through its method object. Normal certificate validation (trusted chain, name, dates) was never affected.
+- A new test attaches the callback to a real handler and invokes it (no network).
+
 ## v0.9
 
 The manifest version is `0.9` (the version folder name).
