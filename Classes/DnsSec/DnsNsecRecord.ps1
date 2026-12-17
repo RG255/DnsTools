@@ -18,6 +18,9 @@
 			if ($len -eq 0)
 			{break}
 
+			# RDATA names are never compressed (RFC 4034 section 4.1.1), so a pointer octet is invalid here too.
+			if ($len -gt 63)
+			{throw "Invalid DNS label length $len in NSEC next name"}
 			$labelBytes = $r.ReadBytes($len)
 			$labels.Add([System.Text.Encoding]::ASCII.GetString($labelBytes))
 		}

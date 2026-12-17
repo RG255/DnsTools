@@ -22,7 +22,7 @@
 	.EXAMPLE
 		$query = New-DnsQueryPacket -name example.com -type 1
 		$reply = Invoke-DnsUdpQuery -server 1.1.1.1 -query $query
-		(ConvertFrom-DnsPacket -packet $reply).Answer
+		(ConvertFrom-DnsPacket -packet $reply).Answers
 		Builds an A query, sends it to a resolver and shows the answer records.
 	#>
 	param(

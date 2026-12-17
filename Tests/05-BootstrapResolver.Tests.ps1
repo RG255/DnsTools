@@ -24,18 +24,31 @@ InModuleScope DnsTools {
 		}
 
 		It 'Resolves NS names without glue by recursion' {
-			$bytes1 = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/referral-no-glue.bin")
+			# A glueless delegation of deep.example to a nameserver under example.net.
+			$ns = [DnsNsRecord]::new('ns1.example.net')
+			$p = [DnsPacket]::new()
+			$p.Header = [DnsHeader]::new(1, 0x8000, 1, 0, 1, 0)
+			$null = $p.Questions.Add([DnsQuestion]::new('ns1.deep.example', 1, 1))
+			$null = $p.Authority.Add([DnsResourceRecord]::new('deep.example', 2, 1, 300, $ns.ToWire(), $ns))
+			$bytes1 = [byte[]]$p.ToArray()
 			$bytes2 = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/referral-with-glue.bin")
 
-			$script:call = 0
+			# What the delegated server (the glue address for ns1.example.net) says about ns1.deep.example.
+			$a = [DnsResourceRecord]::new('ns1.deep.example', 1, 1, 300, [byte[]](192, 0, 2, 54), [DnsARecord]@{ Address = '192.0.2.54' })
+			$p = [DnsPacket]::new()
+			$p.Header = [DnsHeader]::new(1, 0x8400, 1, 1, 0, 0)
+			$null = $p.Questions.Add([DnsQuestion]::new('ns1.deep.example', 1, 1))
+			$null = $p.Answers.Add($a)
+			$bytes3 = [byte[]]$p.ToArray()
 
 			Mock Invoke-DnsUdpQuery {
-				if ($script:call++ -eq 0) { return [byte[]]$bytes1 }
-				else { return [byte[]]$bytes2 }
+				if ($server -eq '192.0.2.53') { return [byte[]]$bytes3 }
+				if ([System.Text.Encoding]::ASCII.GetString($query) -match 'deep') { return [byte[]]$bytes1 }
+				return [byte[]]$bytes2
 			} -ModuleName DnsTools
 
 			$ips = Resolve-NameserverAddress -NsName 'ns1.deep.example' -BootstrapServers @('192.0.2.1') -UseGlueOnly
-			$ips | Should -Contain '192.0.2.53'
+			$ips | Should -Contain '192.0.2.54'
 		}
 	}
 }

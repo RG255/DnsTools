@@ -1,8 +1,8 @@
 ﻿# Tests/38-Psm1GenerationAndLayout.Tests.ps1
 # (1) DnsTools.psm1 is exactly what Helpers\GenPsm1File.ps1 generates from Classes\ and the tail script. The generator
 #     writes in place, so it runs on a throwaway copy of the module tree and the result is compared byte for byte.
-# (2) The module name comes from the module file, so the installed layout (DnsTools\0.8\), a differently named clone
-#     (x\0.8\) and a flat clone (dnstools-main\) all import under the same name. Child processes import throwaway copies;
+# (2) The module name comes from the module file, so the installed layout (DnsTools\<version>\), a differently named clone
+#     (x\<version>\) and a flat clone (dnstools-main\) all import under the same name. Child processes import throwaway copies;
 #     the real module path is never used.
 
 #Requires -Modules @{ModuleName='Pester'; ModuleVersion='5.0'}
@@ -12,6 +12,7 @@ Describe 'DnsTools.psm1 generation and install layout' {
 	BeforeAll {
 		$script:ModuleRoot = Split-Path -Path $PSScriptRoot -Parent
 		$script:Exe        = (Get-Process -Id $PID).Path
+		$script:Version    = (Import-PowerShellDataFile -Path (Join-Path -Path $script:ModuleRoot -ChildPath 'DnsTools.psd1')).ModuleVersion
 
 		function script:Copy-ModuleTree {
 			param([string]$Destination)
@@ -22,7 +23,7 @@ Describe 'DnsTools.psm1 generation and install layout' {
 	}
 
 	It 'the committed DnsTools.psm1 is byte-identical to the generator output' {
-		$work = Join-Path -Path $TestDrive -ChildPath 'gen\DnsTools\0.8'
+		$work = Join-Path -Path $TestDrive -ChildPath ('gen\DnsTools\' + $script:Version)
 		Copy-ModuleTree -Destination $work
 		$target = Join-Path -Path $work -ChildPath 'DnsTools.psm1'
 		Remove-Item -LiteralPath $target -Force
@@ -34,11 +35,11 @@ Describe 'DnsTools.psm1 generation and install layout' {
 	}
 
 	It 'imports under the same name and with the same exports in <Layout>' -ForEach @(
-		@{ Layout = 'DnsTools\0.8' }
-		@{ Layout = 'x\0.8' }
+		@{ Layout = 'DnsTools\{version}' }
+		@{ Layout = 'x\{version}' }
 		@{ Layout = 'dnstools-main' }
 	) {
-		$dest = Join-Path -Path $TestDrive -ChildPath ('lay-' + [Guid]::NewGuid().ToString('N') + '\' + $Layout)
+		$dest = Join-Path -Path $TestDrive -ChildPath ('lay-' + [Guid]::NewGuid().ToString('N') + '\' + $Layout.Replace('{version}', $script:Version))
 		Copy-ModuleTree -Destination $dest
 		$psd1 = Join-Path -Path $dest -ChildPath 'DnsTools.psd1'
 		$cmd = "`$ErrorActionPreference='Stop'; try { `$m = Import-Module -Name '$psd1' -Force -PassThru -WarningAction SilentlyContinue; 'RESULT name={0} cmds={1} vars={2}' -f `$m.Name, `$m.ExportedCommands.Count, `$m.ExportedVariables.Count } catch { 'IMPORTFAILED ' + `$_.Exception.Message }"

@@ -14,7 +14,7 @@ function ConvertFrom-DnsPacket
 	.EXAMPLE
 		$reply = Invoke-DnsUdpQuery -server 1.1.1.1 -query (New-DnsQueryPacket -name example.com)
 		$packet = ConvertFrom-DnsPacket -packet $reply
-		$packet.Answer
+		$packet.Answers
 		Turns the bytes of a reply into a packet object with its header and record sections.
 	#>
 	param(

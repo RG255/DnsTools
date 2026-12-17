@@ -12,7 +12,7 @@
 		The fully qualified domain name to validate.
 
 	.PARAMETER Type
-		The DNS record type to query (default: 1 = A record).
+		The DNS record type to query, as a name or a numeric code (default: A).
 
 	.PARAMETER RootServers
 		Array of root server IP addresses to use for resolution (defaults to module-configured root servers).
@@ -31,7 +31,7 @@
 		$Type = 'A',
 
 		[Parameter(DontShow)]
-		[string[]]$RootServers = (Get-DnsRootServerAddress)
+		[string[]]$RootServers
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -102,6 +102,9 @@
 			Report         = $report
 		}
 	}
+
+	if (-not $RootServers)
+	{$RootServers = @(Get-DnsRootServerAddress)}
 
 	Add-ReportEntry -Section 'INITIALIZATION' -Message "Starting DNSSEC validation for: $Name (Type: $TypeDisplay)"
 	Add-ReportEntry -Section 'INITIALIZATION' -Message "Using $($RootServers.Count) root servers"
@@ -339,6 +342,11 @@
 					$signingKey = Get-DnssecSigningKey -Rrsig $rrsigData -DnskeyRrset $dsMatchedKeys
 					if (-not $signingKey) {
 						Add-ReportEntry -Section 'RRSIG VALIDATION' -Level 'WARNING' -Message "No DS-authenticated DNSKEY found for RRSIG KeyTag=$($rrsigData.KeyTag)"
+						continue
+					}
+
+					if (-not (Test-DnssecRrsigLabel -Owner $dnskeyRecords[0].Name -Labels ([int]$rrsigData.Labels))) {
+						Add-ReportEntry -Section 'RRSIG VALIDATION' -Level 'WARNING' -Message "RRSIG KeyTag=$($rrsigData.KeyTag): Labels exceeds the owner name's label count"
 						continue
 					}
 

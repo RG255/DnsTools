@@ -174,14 +174,14 @@ InModuleScope DnsTools {
 			$script:asked | Should -Not -Contain 'b.example.com/43'
 		}
 
-		It "treats a DS RRset signed with an unsupported algorithm as Insecure, not Bogus" {
+		It "treats a DS RRset signed only with an unsupported algorithm as Bogus when the parent has a usable key" {
 			$ksk = $script:kskKey
 			$ds = Get-DsRr $ksk 'example.com'
 			$now = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 			$fake = [DnsResourceRecord]::new('example.com', 46, 1, 300, [byte[]]@(), [DnsRrsigRecord]::new(43, 16, 2, 300, ($now + 3600), ($now - 3600), 777, '', [byte[]](1..114)))
 			$script:dsPacket = Get-AnswerPacket @($ds, $fake)
 			Mock Resolve-DnsIterative { [pscustomobject]@{ Status = 'Final'; Response = $script:dsPacket } }
-			(Get-DnssecTrustedKey -Zone 'example.com' -RootServers '192.0.2.1').Status | Should -Be 'Insecure'
+			(Get-DnssecTrustedKey -Zone 'example.com' -RootServers '192.0.2.1').Status | Should -Be 'Bogus'
 		}
 
 		It "ignores DNSKEY records that are not owned by the root when anchoring the root" {

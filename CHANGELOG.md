@@ -1,5 +1,41 @@
 ﻿# DnsTools Changelog
 
+## v0.9
+
+The manifest version is `0.9` (the version folder name).
+
+### Security fixes
+- **A signed zone can no longer be downgraded to `Insecure` by an unverifiable signature.** A signature naming an unknown algorithm or an undersized RSA key now gives `Insecure` only when the zone's authenticated keys (matched against the DS) offer no supported algorithm and key size, or when an undersized key of the zone really made the signature. Otherwise the result is `Bogus` (RFC 4035 section 5.2, RFC 6840 sections 5.2 and 5.11). This applies to answer RRsets and to the DS and DNSKEY sets of the chain walk, the root included. A DS set naming two algorithms is matched only on the usable entries.
+- **Referrals, answer records and glue are checked against the server that sent them.** A referral is followed only when it leads down towards the query name; answer records are taken only for the query name or a CNAME target inside that server's zone (others are resolved separately); glue is used directly only for nameservers under the parent of the referring zone (in-domain and sibling glue, RFC 9471, RFC 2181 section 5.4.1); only class IN is accepted.
+- **Nameserver lookups are bounded:** they stop once two names have given an address, try at most six names per delegation and spend at most 100 queries per resolution; when the chosen servers all fail, further names are tried within those limits.
+- **Nameserver address lookups query the delegated servers for the target.** When a nameserver's own address had to be resolved through a delegation, the address of the delegated nameserver could be returned as the address of the target.
+- **A delegation or DNAME record can no longer serve as a closest encloser or deny names below it** (RFC 5155 section 8.3, RFC 6840 section 4.1). An opt-out "no DS" proof accepted a delegation as closest encloser, which let replies make a name in a signed zone look unsigned. The same rule now applies to NSEC and NSEC3 name errors and wildcard proofs.
+- **A DS set naming a strong and an undersized key can no longer be downgraded** by removing the strong key or its signature: undersized keys give `Insecure` only when every DS record names a published key and none of them is large enough.
+- **An answer with no RRSIG is checked for every owner name**, not only the first, and where a CNAME chain ends. A signed name behind an unsigned CNAME is `Bogus`, not `Unsigned`.
+- **`Unsigned` is reported only when proven.** An answer without signatures whose zone is not proven unsigned is `Indeterminate`.
+- **An RRSIG whose Labels exceed the owner name's label count is rejected** (RFC 4035 section 5.3.1).
+- **A name may use at most 127 compression pointers**, so a long pointer chain cannot make a reply take minutes to parse.
+- **Record data is parsed within its declared length.** An RDLENGTH running past the packet is rejected; a type parser cannot read past its record (compression pointers may still lead back to earlier data) and a known type must use all of it; a compression pointer must point to earlier data; A and AAAA lengths, NSEC label lengths and the OPT length are checked.
+
+### Fixes
+- `Update-DnssecTrustAnchorFile` writes a temporary file in the same folder, checks that it parses, and only then replaces the old file; a failed write leaves the old file as it was.
+- DoH: the certificate policy (`-RequireRevocationStatus`) and the certificate details no longer live in one object changed by every query; each policy has its own client and a result reports only its own handshake. Connections are still reused.
+- RRsets are grouped by name, type and class; a signature covers only records of its own class.
+- A `-DoT` or `-DoH` lookup without `-ValidateDnssec`, and a call that fails argument checks, no longer loads the root server list.
+- A successful `-DoT` / `-DoH` result carries its `Tls` details again: a local variable in `Format-DnsIterativeResult` shared its name with the `-Result` parameter (PowerShell names ignore case), so the details were dropped from the formatted result. `-Raw` and failed lookups were not affected.
+- Help text: `Resolve-DnsIterative` documents `-IPAddr`, `-RootServers`, `-DoHTimeoutSeconds` and `-RequireRevocationStatus` (it named a `-Address` parameter that does not exist) and lists its real `Status` values; `Update-DnssecTrustAnchorFile` documents `-SkipSignatureCheck`, the signature check and the confirmation prompt; the `Invoke-DnsUdpQuery` and `ConvertFrom-DnsPacket` examples use `.Answers`.
+
+### Behaviour changes
+- Some answers reported `Insecure` before are now `Bogus` (see the first item).
+- Malformed packets that were partly parsed before are now rejected.
+- Some delegations need more queries, because nameserver names outside the referring zone's parent are resolved rather than taken from the additional section.
+- A delegation whose nameserver names need resolving is followed through two of them at a time; further names are resolved only when those fail.
+
+### Tests
+- Conformance tests from the published examples of RFC 4034, 4035, 5155, 5702, 6605 and 8080. The RSA/SHA-1 signatures of 4035 and 5155 cannot be verified (SHA-1 is not accepted), so their denial records are re-signed in the test and only the proof logic is checked; Ed448 is not supported; NODATA synthesised from a wildcard is reported `Indeterminate`.
+- A seeded mutation run over the packet parser (`Tests\Invoke-ParserFuzz.ps1`), with a short fixed-seed run in the suite.
+- NSEC next names keep their case in the canonical form (RFC 6840 section 5.1).
+
 ## v0.8
 
 ### Amended 2026-11-24

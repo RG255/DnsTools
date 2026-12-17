@@ -32,8 +32,23 @@
 		$rdlengthValue = $r.ReadUInt16BE()
 		# Save the position
 		$start = $r.Position
-		$objValue = [DnsResourceRecord]::ParseRDataTyped($typeValue, $r, $rdlengthValue, $nameValue)
-		$r.Position = $start + $rdlengthValue
+		$rdataEnd = $start + $rdlengthValue
+		if ($rdataEnd -gt $r.End)
+		{throw "DNS record type $typeValue RDLENGTH $rdlengthValue runs past the end of the packet"}
+
+		# The typed parser cannot read beyond this record, and a known format must use all of it.
+		$packetEnd = $r.End
+		$r.End = $rdataEnd
+		$objValue = $null
+		try
+		{
+			$objValue = [DnsResourceRecord]::ParseRDataTyped($typeValue, $r, $rdlengthValue, $nameValue)
+			if ($null -ne $objValue -and $r.Position -ne $rdataEnd)
+			{throw "DNS record type $typeValue RDATA has $($rdataEnd - $r.Position) unused byte(s) of RDLENGTH $rdlengthValue"}
+		}
+		finally
+		{$r.End = $packetEnd}
+		$r.Position = $rdataEnd
 		# Zero-length RDATA: Buffer[start..(start-1)] is a descending range and would return two bytes.
 		[byte[]]$rdataValue = [byte[]]@()
 		if ($rdlengthValue -gt 0)
@@ -119,6 +134,7 @@
 	# of which is what was signed. Rebuild those from the parsed object (ToWire writes uncompressed,
 	# lower-cased names). Types: NS(2) CNAME(5) SOA(6) PTR(12) MX(15) RP(17) SRV(33) NAPTR(35) DNAME(39).
 	# Everything else (A, AAAA, TXT, DNSKEY, DS, NSEC, RRSIG, ...) is already canonical as received.
+	# NSEC next names keep their case on purpose: RFC 6840 section 5.1 withdrew the lower-casing of names in NSEC RDATA.
 	[byte[]] GetCanonicalRData()
 	{
 		if ($this.Type -in 2, 5, 6, 12, 15, 17, 33, 35, 39 -and $null -ne $this.RDataObject)

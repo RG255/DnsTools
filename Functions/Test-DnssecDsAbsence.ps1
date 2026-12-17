@@ -100,6 +100,8 @@
 		# Opt-out: closest encloser exists, and the next closer name is covered by an opt-out NSEC3.
 		$records = @($nsec3 | ForEach-Object { $_.RDataObject })
 		$ce = Find-DnssecNsec3ClosestEncloser -QueryName $bare -Nsec3Records $records -HashAlgorithm $alg -Iterations $iter -salt $salt
+		if ($ce -and (Test-DnssecDelegationType -Types $ce.Record.Types))
+		{return [pscustomobject]@{ Proven = $false; Reason = "The closest encloser '$($ce.Name)' is a delegation or DNAME owner (RFC 5155 section 8.3)" }}
 		if (-not $ce)
 		{return [pscustomobject]@{ Proven = $false; Reason = 'No matching NSEC3 and no closest encloser in the response' }}
 

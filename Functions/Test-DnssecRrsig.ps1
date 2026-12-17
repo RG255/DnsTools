@@ -15,11 +15,15 @@
 
 	.PARAMETER DnskeyRrset
 		The DNSKEY RRset to search for the signing key.
+
+	.PARAMETER AllowWeakRsaKey
+		Verify even when the RSA key is below the minimum size. Only for telling a genuine weak signature from a forged one.
 	#>
 	param(
 		[DnsRrsigRecord]$Rrsig,
 		[DnsResourceRecord[]]$Rrset,
-		[DnsResourceRecord[]]$DnskeyRrset
+		[DnsResourceRecord[]]$DnskeyRrset,
+		[switch]$AllowWeakRsaKey
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -29,6 +33,14 @@
 		return [pscustomobject]@{
 			Valid  = $false
 			Reason = 'RRSIG not valid at current time'
+		}
+	}
+
+	if (-not (Test-DnssecRrsigLabel -Owner $Rrset[0].Name -Labels ([int]$Rrsig.Labels)))
+	{
+		return [pscustomobject]@{
+			Valid  = $false
+			Reason = "RRSIG Labels $($Rrsig.Labels) exceeds the label count of '$($Rrset[0].Name)'"
 		}
 	}
 
@@ -44,7 +56,7 @@
 
 	$SignedData = Get-DnssecSignedData -Rrsig $Rrsig -Rrset $Rrset
 
-	$ok = Test-DnssecSignature -SignedData $SignedData -Rrsig $Rrsig -Dnskey $Dnskey
+	$ok = Test-DnssecSignature -SignedData $SignedData -Rrsig $Rrsig -Dnskey $Dnskey -AllowWeakRsaKey:$AllowWeakRsaKey
 
 	return [pscustomobject]@{
 		Valid  = $ok

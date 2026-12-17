@@ -16,7 +16,7 @@
 		Full path of an existing file.
 
 		.EXAMPLE
-		Test-AdminOnlyPath -Path 'C:\Program Files\PowerShell\Modules\DnsTools\0.8\Helpers\Update-RootHintsBaseline.ps1'
+		Test-AdminOnlyPath -Path 'C:\Program Files\PowerShell\Modules\DnsTools\0.9\Helpers\Update-RootHintsBaseline.ps1'
 		Returns $true for a normal deployed copy and $false for a copy under a folder that standard users can write to.
 	#>
 	[CmdletBinding()]

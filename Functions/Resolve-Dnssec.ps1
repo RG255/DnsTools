@@ -8,13 +8,13 @@
 		Resolves a DNS name and validates the answer: every RRset in the answer must carry a valid RRSIG made
 		by a key whose DNSKEY RRset is authenticated up the DS chain to a configured trust anchor.
 
-		0.8: rewritten on Test-DnssecResponseSignature / Get-DnssecTrustedKey. Before 0.8 this function took
-		the DNSKEYs from the (unauthenticated) Additional section or a plain lookup, treated the queried
-		HOST NAME as a zone for the DS lookup, trusted any key in the DNSKEY set, and - because
-		Test-DnssecRrsig returns an object, which is always truthy - never actually rejected a bad signature.
+		A signed NXDOMAIN or NODATA answer is validated too, from its SOA and NSEC / NSEC3 records (Negative is
+		then NXDOMAIN or NODATA).
 
 		Valid is $true only when Status is 'Secure'. Anything that cannot be proven (an unsigned RRset, a
 		chain link that could not be fetched) is reported as not valid with the reason, never as valid.
+			Status is Secure, Insecure, Unsigned, Indeterminate or Bogus. If the lookup itself fails, the result has
+			Valid $false and a Reason but no Status.
 
 		.PARAMETER name
 		The fully qualified domain name to resolve.
@@ -44,7 +44,7 @@
 		$type = 'A',
 
 		[Parameter(DontShow)]
-		[string[]]$RootServers = (Get-DnsRootServerAddress),
+		[string[]]$RootServers,
 
 		[switch]$Trace
 	)
@@ -71,6 +71,10 @@
 		}
 
 		$resp    = $iter.Response
+
+		# Loaded only now: a rejected or failed lookup never reaches the validators.
+		if (-not $RootServers)
+		{$RootServers = @(Get-DnsRootServerAddress)}
 
 		# 0.8: a negative answer (NXDOMAIN / NODATA) has nothing to sign; its denial of existence is authenticated
 		# from the SOA + NSEC/NSEC3 records instead.

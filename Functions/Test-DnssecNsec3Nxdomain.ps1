@@ -63,6 +63,14 @@
 		}
 	}
 
+	if (Test-DnssecDelegationType -Types $ce.Record.Types)
+	{
+		return [pscustomobject]@{
+			Nxdomain = $false
+			Reason   = 'The closest encloser is a delegation or DNAME owner'
+		}
+	}
+
 	# 2. Next Closer
 	$nc = Find-DnssecNsec3NextCloser `
 		-QueryName $QueryName `

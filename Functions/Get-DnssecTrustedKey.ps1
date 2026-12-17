@@ -219,12 +219,23 @@ function Get-DnssecChildTrust
 
 		$keys = @($keyResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 48 -and $_.Name.TrimEnd('.').ToLower() -eq $Bare })
 		$keySigs = @($keyResult.Response.Answers | Where-Object -FilterScript { $_.Type -eq 46 })
-		$dsMatched = @(Get-DnssecDsMatchedKey -DsRecords $dsRecords -DnskeyRecords $keys -Zone $Bare)
+		# Only the usable DS records count: a key matched through a DS we cannot handle must not stand in for a stripped one.
+		$dsMatched = @(Get-DnssecDsMatchedKey -DsRecords $usableDs -DnskeyRecords $keys -Zone $Bare)
 		if ($dsMatched.Count -eq 0)
 		{return New-DnssecTrustResult -Status 'Bogus' -Reason "No DNSKEY in '$CacheKey' is authenticated by its DS records (secure delegation failure)" -Keys @() -Ds $dsRecords}
 
 		$keySigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $keySigs -KeyRecords $dsMatched -ZoneName $Bare
-		if (-not $keySigCheck.Valid -and $keySigCheck.Unsupported)
+		# Too-small keys excuse a failed signature only when every DS record names a key that is present and none of those
+		# keys can be used; otherwise a stripped strong key would downgrade the zone.
+		$onlyWeakKeys = $true
+		foreach ($ds in $usableDs)
+		{
+			$named = @(Get-DnssecDsMatchedKey -DsRecords @($ds) -DnskeyRecords $keys -Zone $Bare)
+			$strong = @($named | Where-Object -FilterScript { $_.RDataObject.Algorithm -notin 8, 10 -or (Get-DnssecRsaKeyBit -PublicKey ([byte[]]$_.RDataObject.PublicKey)) -ge [int]$script:DnssecMinRsaBits })
+			if ($named.Count -eq 0 -or $strong.Count -gt 0)
+			{$onlyWeakKeys = $false}
+		}
+		if (-not $keySigCheck.Valid -and $keySigCheck.Unsupported -and $onlyWeakKeys)
 		{return New-DnssecTrustResult -Status 'Insecure' -Reason "The DNSKEY RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($keySigCheck.Reason)" -Keys @() -Ds $dsRecords}
 		if (-not $keySigCheck.Valid)
 		{return New-DnssecTrustResult -Status 'Bogus' -Reason "DNSKEY RRset for '$CacheKey' is not validly signed by a DS-authenticated key: $($keySigCheck.Reason)" -Keys @() -Ds $dsRecords}

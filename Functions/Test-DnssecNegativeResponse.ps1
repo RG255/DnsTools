@@ -153,9 +153,13 @@
 			if ($cover.Count -eq 0)
 			{return & $mk 'Bogus' $kind "No NSEC covers '$qname'"}
 			$owner = $cover[0].Name.TrimEnd('.').ToLower()
-			$ct = @($cover[0].RDataObject.Types)
-			if ($ct -contains 2 -and $ct -notcontains 6 -and (Test-DnsNameBelow -Name $qname -Ancestor $owner))
-			{return & $mk 'Bogus' $kind "The covering NSEC at '$owner' is a delegation above '$qname': the name lives in another zone and this is not a proof"}
+			# A delegation or DNAME record says nothing about names below its owner.
+			$aboveName = {
+				param($Rr, [string]$Name)
+				(Test-DnsNameBelow -Name $Name -Ancestor $Rr.Name.TrimEnd('.').ToLower()) -and (Test-DnssecDelegationType -Types $Rr.RDataObject.Types)
+			}
+			if (& $aboveName $cover[0] $qname)
+			{return & $mk 'Bogus' $kind "The covering NSEC at '$owner' is a delegation or DNAME above '$qname': this is not a proof"}
 			$next = $cover[0].RDataObject.NextDomainName.TrimEnd('.').ToLower()
 
 			# Closest encloser: the longest ancestor of the query name that is also an ancestor of the covering record's owner or next name.
@@ -181,6 +185,8 @@
 			$wildCover = @($nsec | Where-Object -FilterScript { & $covers $_ $wildcard })
 			if ($wildCover.Count -eq 0)
 			{return & $mk 'Bogus' $kind "No NSEC covers the wildcard '$wildcard' at the closest encloser '$ce'"}
+			if (& $aboveName $wildCover[0] $wildcard)
+			{return & $mk 'Bogus' $kind "The NSEC covering '$wildcard' is a delegation or DNAME above it: this is not a proof"}
 
 			if (-not (& $sigOk $cover[0]) -or -not (& $sigOk $wildCover[0]))
 			{return & $mk 'Bogus' $kind "An NSEC used in the NXDOMAIN proof is not validly signed by '$zone'"}
@@ -267,8 +273,8 @@
 
 		$ceRr = @(& $matchHash (& $hashHex $ceName))
 		$cet = @($ceRr[0].RDataObject.Types)
-		if ($cet -contains 2 -and $cet -notcontains 6 -and $ceName -ne $zone)
-		{return & $mk 'Bogus' $kind "The closest encloser '$ceName' is a delegation point (NS, no SOA): it cannot be a closest encloser (RFC 5155 section 8.3)"}
+		if (Test-DnssecDelegationType -Types $cet)
+		{return & $mk 'Bogus' $kind "The closest encloser '$ceName' is a delegation point or DNAME owner: it cannot be a closest encloser (RFC 5155 section 8.3)"}
 		if (-not (& $sigOk $ceRr[0]) -or -not (& $sigOk $ncCover[0]) -or -not (& $sigOk $wCover[0]))
 		{return & $mk 'Bogus' $kind "An NSEC3 used in the NXDOMAIN proof is not validly signed by '$zone'"}
 

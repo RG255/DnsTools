@@ -407,6 +407,27 @@ $script:FunctionExportTable = @{
 	'Get-DnssecRsaKeyBit' = $false
 	# Modulus size in bits of an RSA DNSKEY public key (internal).
 
+	'Test-DnsNameInZone' = $false
+	# A name is a zone's apex or lies below it (internal).
+
+	'Select-DnsReferral' = $false
+	# The referral a reply carries, only if it leads down towards the name, with its glue split by zone (internal).
+
+	'Select-DnsAnswer' = $false
+	# The answer records a reply is entitled to give for a query (internal).
+
+	'Get-DnsRecordClass' = $false
+	# A record's class as a number, IN when the object has none (internal).
+
+	'Test-DnssecDelegationType' = $false
+	# A type bitmap marks a zone cut or a DNAME (internal).
+
+	'Test-DnssecRrsigLabel' = $false
+	# RRSIG Labels does not exceed the owner's label count (internal).
+
+	'Resolve-DnsNameserverSet' = $false
+	# Bounded resolution of a referral's nameserver names (internal).
+
 	'Test-DnssecNsec3IterationLimit' = $false
 	# The one shared NSEC3 iteration ceiling (internal).
 

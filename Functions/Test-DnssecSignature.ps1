@@ -20,11 +20,15 @@
 
 		.PARAMETER Dnskey
 		The DNSKEY to use for verification.
+
+	.PARAMETER AllowWeakRsaKey
+		Skip the minimum RSA key size. The caller must not treat the result as proof of anything secure.
 	#>
 	param(
 		[byte[]]$SignedData,
 		[DnsRrsigRecord]$Rrsig,
-		[DnsDnskeyRecord]$Dnskey
+		[DnsDnskeyRecord]$Dnskey,
+		[switch]$AllowWeakRsaKey
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -63,7 +67,7 @@
 
 		# Minimum modulus size (module setting DnssecMinRsaBits): a smaller key is refused before any maths is done with it.
 		$keyBits = Get-DnssecRsaKeyBit -PublicKey ([byte[]]$keyBytes)
-		if ($keyBits -lt [int]$script:DnssecMinRsaBits)
+		if (-not $AllowWeakRsaKey -and $keyBits -lt [int]$script:DnssecMinRsaBits)
 		{throw "RSA key too small: $keyBits bits, minimum $([int]$script:DnssecMinRsaBits)"}
 
 		$rsaParams = [System.Security.Cryptography.RSAParameters]::new()

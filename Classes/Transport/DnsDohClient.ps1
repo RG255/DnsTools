@@ -10,13 +10,18 @@
 	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
 	[object] $TlsInfo = $null
 
-	# One HttpClient shared by all queries (a chain walk issues dozens; per-query clients cost a TCP + TLS handshake each).
-	# Must stay [object]: 5.1 cannot resolve [System.Net.Http.HttpClient] at class parse time.
+	# One HttpClient per certificate policy, shared by all queries with that policy (a chain walk issues dozens; per-query
+	# clients cost a TCP + TLS handshake each). The policy is fixed when the client is made, so a query cannot change it
+	# under another. Must stay [object]: 5.1 cannot resolve [System.Net.Http.HttpClient] at class parse time.
 	static [object] $SharedClient = $null
+	static [object] $StrictClient = $null
 
-	# The certificate-check helper wired into SharedClient's handler ($null when the client was supplied from outside, or the
+	# The certificate-check helper wired into each client's handler ($null when the client was supplied from outside, or the
 	# platform's handler cannot take a certificate callback).
 	static [object] $SharedCheck = $null
+	static [object] $StrictCheck = $null
+
+	static [object] $PoolLock = [object]::new()
 
 	DnsDohClient([string]$endpoint)
 	{$this.Endpoint = $endpoint}
@@ -29,52 +34,76 @@
 		$response = $null
 		$cts = $null
 		$this.TlsInfo = $null
+		$check = $null
+		$before = 0
 
 		try {
 			# Queries carry the DNS wire format and must never travel in clear text.
 			if ($this.Endpoint -notmatch '^https://')
 			{throw 'the DoH endpoint must be an https:// URL'}
 
-			if ($null -eq [DnsDohClient]::SharedClient)
+			$strict = $this.RequireRevocationStatus
+			$http = $null
+			[System.Threading.Monitor]::Enter([DnsDohClient]::PoolLock)
+			try
 			{
-				# 5.1 does not load System.Net.Http by default (7 does).
-				Add-Type -AssemblyName System.Net.Http
-
-				# The handler carries the TLS policy: TLS 1.2 / 1.3 only, and the certificate callback (revocation + details).
-				# HttpClientHandler.SslProtocols exists on PowerShell 7 and on .NET Framework 4.7.2+; where it does not, the
-				# platform default stays in force.
-				$handler = New-Object -TypeName System.Net.Http.HttpClientHandler
-				try
-				{$handler.SslProtocols = (Get-DnsTlsProtocolSet)}
-				catch
-				{Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot set the TLS protocol list on the HTTP handler - the platform default stays in force' -ErrorRecord $_}
-
-				$check = $null
-				try
+				$http = [DnsDohClient]::SharedClient
+				$check = [DnsDohClient]::SharedCheck
+				if ($strict)
 				{
-					$check = New-DnsTlsCertificateCheck -HttpHandler $handler
+					$http = [DnsDohClient]::StrictClient
+					$check = [DnsDohClient]::StrictCheck
 				}
-				catch
+
+				if ($null -eq $http)
 				{
-					Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot take a certificate callback on the HTTP handler - certificate revocation is NOT checked for DoH' -ErrorRecord $_
+					# 5.1 does not load System.Net.Http by default (7 does).
+					Add-Type -AssemblyName System.Net.Http
+
+					# The handler carries the TLS policy: TLS 1.2 / 1.3 only, and the certificate callback (revocation + details).
+					# HttpClientHandler.SslProtocols exists on PowerShell 7 and on .NET Framework 4.7.2+; where it does not, the
+					# platform default stays in force.
+					$handler = New-Object -TypeName System.Net.Http.HttpClientHandler
+					try
+					{$handler.SslProtocols = (Get-DnsTlsProtocolSet)}
+					catch
+					{Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot set the TLS protocol list on the HTTP handler - the platform default stays in force' -ErrorRecord $_}
+
 					$check = $null
+					try
+					{
+						$check = New-DnsTlsCertificateCheck -HttpHandler $handler
+						$check.FailOnUnknownRevocation = $strict
+					}
+					catch
+					{
+						Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot take a certificate callback on the HTTP handler - certificate revocation is NOT checked for DoH' -ErrorRecord $_
+						$check = $null
+					}
+
+					# The timeout is applied per request below; the client itself must not cut a request short at the first value used.
+					$http = New-Object -TypeName System.Net.Http.HttpClient -ArgumentList $handler
+					$http.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
+					# RFC 8484: some servers insist on an explicit Accept for the wire format.
+					$null = $http.DefaultRequestHeaders.Accept.ParseAdd('application/dns-message')
+					if ($strict)
+					{
+						[DnsDohClient]::StrictCheck = $check
+						[DnsDohClient]::StrictClient = $http
+					}
+					if (-not $strict)
+					{
+						[DnsDohClient]::SharedCheck = $check
+						[DnsDohClient]::SharedClient = $http
+					}
 				}
-
-				# The timeout is applied per request below; the client itself must not cut a request short at the first value used.
-				$client = New-Object -TypeName System.Net.Http.HttpClient -ArgumentList $handler
-				$client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
-				# RFC 8484: some servers insist on an explicit Accept for the wire format.
-				$null = $client.DefaultRequestHeaders.Accept.ParseAdd('application/dns-message')
-				[DnsDohClient]::SharedCheck = $check
-				[DnsDohClient]::SharedClient = $client
 			}
+			finally
+			{[System.Threading.Monitor]::Exit([DnsDohClient]::PoolLock)}
 
-			$check = [DnsDohClient]::SharedCheck
+			# A handshake recorded after this point belongs to this query.
 			if ($null -ne $check)
-			{
-				$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
-				$check.Reset()
-			}
+			{$before = $check.Sequence}
 
 			$content = New-Object -TypeName System.Net.Http.ByteArrayContent -ArgumentList (,$queryBytes)
 			$content.Headers.ContentType = 'application/dns-message'
@@ -96,7 +125,7 @@
 			$cts = New-Object -TypeName System.Threading.CancellationTokenSource
 			$cts.CancelAfter([int]($this.TimeoutSeconds * 1000))
 			try
-			{$response = ([DnsDohClient]::SharedClient).SendAsync($request, $cts.Token).GetAwaiter().GetResult()}
+			{$response = $http.SendAsync($request, $cts.Token).GetAwaiter().GetResult()}
 			catch
 			{
 				if ($cts.IsCancellationRequested)
@@ -135,23 +164,29 @@
 		}
 		catch {
 			$text = Resolve-DnsClientError -Exception $_.Exception
-			$shared = [DnsDohClient]::SharedCheck
-			if ($null -ne $shared)
+			if ($null -ne $check)
 			{
 				# A rejected certificate: say why (revoked, status unknown and required, not accepted) and keep what was seen.
-				if ($null -eq $this.TlsInfo -and $shared.Last)
+				# Only a handshake with this endpoint made during this query counts.
+				$seen = $null
+				if ($this.Endpoint -match '^https://')
+				{$seen = $check.GetInfo(([System.Uri]$this.Endpoint).Authority)}
+				if ($null -ne $seen -and $seen.Sequence -gt $before)
 				{
-					$this.TlsInfo = [pscustomobject]@{
-						Subject          = $shared.Last.Subject
-						Issuer           = $shared.Last.Issuer
-						NotAfter         = $shared.Last.NotAfter
-						Protocol         = ''
-						RevocationStatus = $shared.Last.RevocationStatus
-						RevocationNote   = $shared.Last.RevocationNote
+					if ($null -eq $this.TlsInfo)
+					{
+						$this.TlsInfo = [pscustomobject]@{
+							Subject          = $seen.Subject
+							Issuer           = $seen.Issuer
+							NotAfter         = $seen.NotAfter
+							Protocol         = ''
+							RevocationStatus = $seen.RevocationStatus
+							RevocationNote   = $seen.RevocationNote
+						}
 					}
+					if ($seen.RevocationStatus -in 'Revoked', 'Rejected' -or ($this.RequireRevocationStatus -and $seen.RevocationStatus -eq 'Unknown'))
+					{$text = "$($seen.RevocationNote) ($text)"}
 				}
-				if ($shared.FailureReason)
-				{$text = "$($shared.FailureReason) ($text)"}
 			}
 			throw "DoH query failed: $text"
 		}

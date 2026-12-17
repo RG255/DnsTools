@@ -6,6 +6,7 @@
 
 	.DESCRIPTION
 		Resolves a nameserver hostname to IP addresses using bootstrap servers, handling glue records and recursive resolution.
+		Referrals and answers are judged as in Resolve-DnsIterative (Select-DnsReferral, Select-DnsAnswer).
 
 	.PARAMETER nsName
 		The nameserver hostname to resolve.
@@ -41,7 +42,12 @@
 		[System.Collections.Generic.HashSet[string]]$VisitedNames = $null,
 
 		[Parameter(DontShow)]
-		[int]$Depth = 0
+		[int]$Depth = 0,
+
+		# Internal: the query count left for all nameserver lookups of one resolution.
+		[Parameter(DontShow)]
+		[AllowNull()]
+		[hashtable]$Budget = $null
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -52,10 +58,16 @@
 		return $null
 	}
 
+	if ($null -eq $Budget)
+	{$Budget = @{ Queries = 100 }}
+
 	$target = $nsName.TrimEnd('.').ToLower()
 	$currentServers = $BootstrapServers | Sort-Object -Unique
 
 	$visitedServerSets = New-Object System.Collections.Generic.HashSet[string]
+	$currentZone = ''
+	# The delegation being followed, for trying further nameserver names when its servers all fail.
+	$delegation = $null
 	$visitedNsNames    = $VisitedNames
 	if ($null -eq $visitedNsNames)
 	{$visitedNsNames = New-Object System.Collections.Generic.HashSet[string]}
@@ -66,21 +78,28 @@
 
 	while ($iteration++ -lt $maxIterations)
 	{
-		$setKey = ($currentServers -join ',')
+		$setKey = '{0}|{1}' -f $currentZone, ($currentServers -join ',')
 		if ($visitedServerSets.Contains($setKey)) {
 			return $null
 		}
 		$null = $visitedServerSets.Add($setKey)
 
+		$moved = $false
 		foreach ($server in @(Get-DnsServerOrder -Server $currentServers))
 		{
 			try
 			{
 				$answers = New-Object System.Collections.Generic.List[string]
+				$referral = $null
+				$alias = $null
 
 				foreach ($qType in 1, 28)
 				{
 					Write-Verbose -Message "Querying $server for $target (type $qType)"
+
+					if ($Budget.Queries -le 0)
+					{return $null}
+					$Budget.Queries--
 
 					$query = New-DnsQueryPacket -name $target -type $qType -DoBit
 					$bytes = Invoke-DnsUdpQuery -server $server -query $query
@@ -90,97 +109,63 @@
 					If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))
 					{Write-MyFunctionTrace -Detail ('NameserverQuery:[{0} type={1}] Server:[{2}] Reply:[rcode={3} answers={4} authority={5} additional={6}]' -f $target, $qType, $server, ($resp.Header.Flags -band 0x000F), @($resp.Answers).Count, @($resp.Authority).Count, @($resp.Additional).Count)}
 
-					# 0.8: accept an address only for the name asked about or a name reached from it through CNAMEs in
-					# this same answer; an A/AAAA for any other owner is ignored (it was accepted for any owner).
-					$allowedOwners = New-Object System.Collections.Generic.HashSet[string]
-					$null = $allowedOwners.Add($target)
-					foreach ($pass in 1..4)
+					$selection = Select-DnsAnswer -Answers @($resp.Answers) -QueryName $target -Type $qType -Zone $currentZone
+					foreach ($rr in $selection.Records)
 					{
-						foreach ($cn in @($resp.Answers | Where-Object { $_.Type -eq 5 -and $_.RDataObject }))
-						{
-							if ($allowedOwners.Contains($cn.Name.TrimEnd('.').ToLower()))
-							{$null = $allowedOwners.Add($cn.RDataObject.Target.TrimEnd('.').ToLower())}
-						}
+						if ($rr.Type -eq $qType -and $rr.RDataObject -and $rr.RDataObject.Address)
+						{$null = $answers.Add($rr.RDataObject.Address)}
 					}
-
-					foreach ($rr in $resp.Answers)
-					{
-						if ($rr.Type -in 1,28 -and $rr.RDataObject -and $rr.RDataObject.Address -and $allowedOwners.Contains($rr.Name.TrimEnd('.').ToLower())) {
-							$null = $answers.Add($rr.RDataObject.Address)
-						}
-					}
+					if (-not $selection.HasData -and $selection.FinalName -ne $target)
+					{$alias = $selection.FinalName}
+					if ($null -eq $referral)
+					{$referral = Select-DnsReferral -Response $resp -QueryName $target -Zone $currentZone}
 				}
 
 				if ($answers.Count -gt 0) {
 					return ($answers | Sort-Object -Unique)
 				}
 
-				# -------------------------
-				# Glue handling
-				# -------------------------
-				# 0.8: glue only for a nameserver the referral names (see Resolve-DnsIterative).
-				$referredNs = @($resp.Authority | Where-Object { $_.Type -eq 2 -and $_.RDataObject } | ForEach-Object { $_.RDataObject.NsName.TrimEnd('.').ToLower() })
-				[string[]]$glueAddrs = @($resp.Additional |
-						Where-Object { $_.Type -in 1,28 -and $referredNs -contains $_.Name.TrimEnd('.').ToLower() } |
-						ForEach-Object {
-							if ($_.RDataObject -and $_.RDataObject.Address) {
-								$_.RDataObject.Address
-							}
-						} |
-						Where-Object { $_ } |
-						Sort-Object -Unique)
-
-				if ($glueAddrs.Count -gt 0) {
-
-					if ($UseGlueOnly) {
-						Write-Verbose -Message "Returning glue addresses: $($glueAddrs -join ', ')"
-						return $glueAddrs
-					}
-
-					Write-Verbose -Message "Using glue as next-hop: $($glueAddrs -join ', ')"
-					$currentServers = $glueAddrs
-					break
-				}
-
-				# -------------------------
-				# NS referrals
-				# -------------------------
-				$nsRecords = @($resp.Authority | Where-Object { $_.Type -eq 2 })
-				if ($nsRecords.Count -eq 0) { continue }
-
-				$nsNames = @($nsRecords |
-						ForEach-Object {
-							if ($_.RDataObject -and $_.RDataObject.NsName) {
-								$_.RDataObject.NsName
-							}
-						} |
-						Where-Object { $_ } |
-						Sort-Object -Unique)
-
-				if ($nsNames.Count -eq 0) { continue }
-
-				$resolvedNsAddrs = New-Object System.Collections.Generic.List[string]
-
-				foreach ($ns in $nsNames)
+				# A CNAME with no address for its target: resolve the target from the start.
+				if ($alias)
 				{
-					$nsKey = $ns.TrimEnd('.').ToLower()
-					if ($visitedNsNames.Contains($nsKey)) { continue }
-					$null = $visitedNsNames.Add($nsKey)
+					if ($visitedNsNames.Contains($alias)) { continue }
+					$aliasAddrs = Resolve-NameserverAddress -nsName $alias -BootstrapServers $BootstrapServers -UseGlueOnly:$UseGlueOnly -Trace:$Trace -VisitedNames $visitedNsNames -Depth ($Depth + 1) -Budget $Budget
+					if ($aliasAddrs) { return $aliasAddrs }
+					continue
+				}
 
-					Write-Verbose -Message "Recursing to resolve NS name $nsKey"
+				if ($null -eq $referral) { continue }
 
-					$nsAddrs = Resolve-NameserverAddress -nsName $ns -BootstrapServers $BootstrapServers -UseGlueOnly:$UseGlueOnly -Trace:$Trace -VisitedNames $visitedNsNames -Depth ($Depth + 1)
-					if ($nsAddrs) {
-						foreach ($a in $nsAddrs) {
-							if (-not [string]::IsNullOrWhiteSpace($a)) {
-								$null = $resolvedNsAddrs.Add($a)
-							}
-						}
+				[string[]]$nextServers = $referral.Glue
+				if ($UseGlueOnly)
+				{
+					if ($nextServers.Count -eq 0)
+					{[string[]]$nextServers = $referral.OtherGlue}
+					if ($nextServers.Count -gt 0)
+					{
+						Write-Verbose -Message "Returning glue addresses: $($nextServers -join ', ')"
+						return $nextServers
 					}
 				}
 
-				if ($resolvedNsAddrs.Count -gt 0) {
-					return ($resolvedNsAddrs | Sort-Object -Unique)
+				$nsState = @{ Seen = New-Object -TypeName 'System.Collections.Generic.HashSet[string]' }
+				foreach ($address in $nextServers)
+				{$null = $nsState.Seen.Add($address)}
+				if ($nextServers.Count -eq 0)
+				{
+					[string[]]$nextServers = @(Resolve-DnsNameserverSet -NsNames $referral.NsNames -BootstrapServers $BootstrapServers -Budget $Budget -State $nsState -VisitedNames $visitedNsNames -Depth ($Depth + 1) -UseGlueOnly:$UseGlueOnly -Trace:$Trace)
+				}
+				if ($nextServers.Count -eq 0)
+				{[string[]]$nextServers = $referral.OtherGlue}
+
+				# The delegated servers are asked next; their own addresses are never the answer.
+				if ($nextServers.Count -gt 0)
+				{
+					$currentServers = @($nextServers | Sort-Object -Unique)
+					$currentZone = $referral.Zone
+					$delegation = @{ NsNames = $referral.NsNames; State = $nsState }
+					$moved = $true
+					break
 				}
 			}
 			catch {
@@ -193,6 +178,14 @@
 				{Write-MyFunctionTrace -Detail ('NameserverQuery:[{0}] Server:[{1}] Failed:[{2}]' -f $target, $server, $_.Exception.Message)}
 				Write-MyCatchAudit -Source 'Resolve-NameserverAddress: one candidate nameserver failed to query - trying the next is correct, but the function returns $null on total failure with no way to tell an unreachable server from a bug' -ErrorRecord $_
 			}
+		}
+
+		# Every server failed: try the delegation's remaining nameserver names.
+		if (-not $moved -and $null -ne $delegation)
+		{
+			$more = @(Resolve-DnsNameserverSet -NsNames $delegation.NsNames -BootstrapServers $BootstrapServers -Budget $Budget -State $delegation.State -VisitedNames $visitedNsNames -Depth ($Depth + 1) -UseGlueOnly:$UseGlueOnly -Trace:$Trace)
+			if ($more.Count -gt 0)
+			{$currentServers = @($more)}
 		}
 	}
 

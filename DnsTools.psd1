@@ -8,12 +8,12 @@
 
 @{
 	RootModule    = 'DnsTools.psm1'
-	ModuleVersion = '0.8'
+	ModuleVersion = '0.9'
 	GUID          = '8c594981-48d7-49c2-aa08-6ac52eaffec6'
 	Author        = 'RG255'
 	CompanyName   = 'RG255'
 	Copyright     = '(c) 2026 RG255. All rights reserved.'
-	Description   = 'A full DNS, DNSSEC, DoT, DoH, and iterative resolver toolkit for PowerShell. v0.8: DNSSEC validation fixes (see CHANGELOG.md).'
+	Description   = 'A full DNS, DNSSEC, DoT, DoH, and iterative resolver toolkit for PowerShell. v0.9: DNSSEC downgrade fix, bounded packet parsing, referral and answer checks (see CHANGELOG.md).'
 	PowerShellVersion = '5.1'
 	CompatiblePSEditions = @('Desktop', 'Core')
 	# Explicit exports so PowerShell AUTO-LOADS this module on first use of any command

@@ -1,17 +1,23 @@
 ﻿class DnsBinaryReader {
 	[byte[]] $Buffer
 	[int]    $Position
+	# Reads stop here. The packet length, or the end of the current record's RDATA while it is being parsed.
+	[int]    $End
 
 	DnsBinaryReader([byte[]]$buffer)
 	{
 		$this.Buffer   = $buffer
 		$this.Position = 0
+		$this.End      = $this.Buffer.Length
 	}
 
 	hidden [void]EnsureAvailable([int]$count)
 	{
-		if ($this.Position + $count -gt $this.Buffer.Length)
-		{throw 'Attempt to read beyond end of DNS packet.'}
+		if ($this.Position + $count -le $this.End)
+		{return}
+		if ($this.End -lt $this.Buffer.Length)
+		{throw 'Attempt to read beyond the end of the record data (RDLENGTH).'}
+		throw 'Attempt to read beyond end of DNS packet.'
 	}
 
 	[byte] ReadUInt8()
@@ -78,8 +84,14 @@
 		# Track the final position in the wire format (after compression pointer if any)
 		$finalPosition = $null
 
+		# A valid name has at most 127 labels, so it never needs more pointers; without a limit a chain costs quadratic time.
+		$pointerCount = 0
+
 		# Octets of the name so far, starting with the terminating root byte.
 		$wireLength = 1
+
+		# The part of the name stored here must stay inside the record; a compression pointer leads back into the packet.
+		$limit = $this.End
 
 		while ($true)
 		{
@@ -89,7 +101,7 @@
 			}
 
 			# Ensure we can read at least one byte
-			if ($pos -ge $this.Buffer.Length) {
+			if ($pos -ge $limit) {
 				throw "DNS name read beyond packet bounds at offset $pos"
 			}
 
@@ -108,7 +120,7 @@
 			# Compression pointer
 			if (($len -band 0xC0) -eq 0xC0) {
 				# Need two bytes for a pointer
-				if ($pos + 1 -ge $this.Buffer.Length) {
+				if ($pos + 1 -ge $limit) {
 					throw "DNS compression pointer truncated at offset $pos"
 				}
 
@@ -121,12 +133,23 @@
 					throw "DNS compression pointer out of bounds: $pointer"
 				}
 
+				# RFC 1035 section 4.1.4: a pointer refers to a prior occurrence.
+				if ($pointer -ge $pos) {
+					throw "DNS compression pointer at offset $pos does not point to earlier data"
+				}
+
+				$pointerCount++
+				if ($pointerCount -gt 127) {
+					throw "DNS name uses more than 127 compression pointers at offset $pos"
+				}
+
 				# Set final position to after the 2-byte pointer (only first time)
 				if ($null -eq $finalPosition) {
 					$finalPosition = $pos + 2
 				}
 
 				# Move pos to the pointer target to continue reading the name
+				$limit = $this.Buffer.Length
 				$pos = $pointer
 				continue
 			}
@@ -137,7 +160,7 @@
 			}
 
 			# Ensure label bytes exist
-			if ($pos + 1 + $len -gt $this.Buffer.Length) {
+			if ($pos + 1 + $len -gt $limit) {
 				throw "DNS label overruns packet at offset $pos"
 			}
 

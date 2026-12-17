@@ -35,6 +35,8 @@
 		$ver  = $r.ReadUInt8()
 		$flgs    = $r.ReadUInt16BE()
 		$rdlen = $r.ReadUInt16BE()
+		if ($r.Position + $rdlen -gt $r.End)
+		{throw "OPT record RDLENGTH $rdlen runs past the end of the packet"}
 		[byte[]]$opts = $null
 		if ($rdlen -gt 0) {
 			$opts = $r.ReadBytes($rdlen)

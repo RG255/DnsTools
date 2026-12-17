@@ -20,19 +20,19 @@ starting from the root servers and following the delegation chain to authoritati
 ## Installation
 
 Clone or copy this repository into a folder named after the version, inside a module folder on your
-`$env:PSModulePath`:
+`$env:PSModulePath` (the Program Files folders below need an elevated prompt):
 
 ```powershell
 # PowerShell 7
-git clone https://github.com/RG255/DnsTools "C:\Program Files\PowerShell\Modules\DnsTools\0.8"
+git clone https://github.com/RG255/DnsTools "C:\Program Files\PowerShell\Modules\DnsTools\0.9"
 # Windows PowerShell 5.1
-git clone https://github.com/RG255/DnsTools "C:\Program Files\WindowsPowerShell\Modules\DnsTools\0.8"
+git clone https://github.com/RG255/DnsTools "C:\Program Files\WindowsPowerShell\Modules\DnsTools\0.9"
 ```
 
 Then import:
 
 ```powershell
-Import-Module DnsTools -RequiredVersion 0.8
+Import-Module DnsTools -RequiredVersion 0.9
 ```
 
 ## Quick Start
@@ -51,6 +51,16 @@ Resolve-DnsIterative -IPAddr '1.1.1.1'
 # DNS over TLS
 Resolve-DnsIterative -Name 'example.com' -Type A -DoT '1.1.1.1'
 ```
+
+## Security notes
+
+- Install the module where only administrators can write (for example under Program Files): it keeps its trust anchors
+  and root-hints baseline in its own folder, and `Update-DnssecTrustAnchorFile` / `Update-DnsRootHintsFile` refuse or
+  need elevation for that reason.
+- A `-DoT` or `-DoH` lookup is answered by the recursive resolver you name; the checks on referrals and answers apply
+  to iterative lookups only. Add `-ValidateDnssec` to authenticate the answer yourself.
+- Server certificates for DoT / DoH are always checked against the platform trust store and the server name, and
+  revoked certificates are refused; there is no option to skip the check.
 
 ## Documentation
 

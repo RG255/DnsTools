@@ -6,7 +6,7 @@
 
 		.DESCRIPTION
 		Added in 0.8, replacing the validation that Resolve-DnsIterative -ValidateDnssec and Resolve-Dnssec each
-		carried. For each RRset in the answers (grouped by owner name and type, RRSIGs excluded):
+		carried. For each RRset in the answers (grouped by owner name, type and class, RRSIGs excluded):
 
 		- find the RRSIGs that cover it; none means the RRset is unsigned;
 		- the RRSIG signer must be the owner name or an ancestor of it;
@@ -14,8 +14,8 @@
 		  (Get-DnssecTrustedKey) - a DNSKEY fetched from the same untrusted resolution is NOT enough;
 		- one RRSIG must verify against those keys (Test-DnssecRrsetSignature). Failures of OTHER RRSIGs on an RRset
 		  that has one valid signature do not count against it (rollovers publish several);
-		- a signature made with an algorithm this module cannot verify makes the RRset Insecure, not Bogus
-		  (RFC 4035 section 5.2);
+		- a signature this module cannot verify makes the RRset Insecure only when the signer's authenticated keys offer no
+		  usable algorithm and key size (or an undersized key really signed it); otherwise it is Bogus (RFC 4035 section 5.2);
 		- a wildcard-expanded answer (RRSIG Labels fewer than the owner's labels) additionally needs the signed
 		  proof, from -Authority, that the exact name does not exist (RFC 4035 section 5.3.4).
 
@@ -25,7 +25,7 @@
 		  Bogus          an RRset carried a signature (or a chain link) that positively failed.
 		  Indeterminate  nothing failed outright, but something could not be proven - the chain could not be
 		                 completed, a wildcard proof was not available, or an RRset has no RRSIG in a zone not proven unsigned.
-		  Unsigned       the response contains no RRSIG at all.
+		  Unsigned       the response contains no RRSIG at all and every owner is provably unsigned.
 
 		.PARAMETER Answers
 		The answer-section resource records (DnsResourceRecord), RRSIGs included.
@@ -70,41 +70,13 @@
 	{
 		$cache = @{}
 		$rrsigs = @($Answers | Where-Object -FilterScript { $_.Type -eq 46 })
-		if ($rrsigs.Count -eq 0)
-		{
-			$details.Add('No RRSIG records in response - response is not signed')
-			$status = 'Unsigned'
-			$firstOwner = @($Answers | Where-Object -FilterScript { $_.Type -ne 46 } | Select-Object -First 1)
-			if ($firstOwner.Count -gt 0)
-			{
-				# Is that legitimate? Only if the chain of trust provably stops at an unsigned delegation.
-				$proof = Get-DnssecInsecureProof -Name $firstOwner[0].Name -RootServers $RootServers -Cache $cache
-				if ($proof.Status -eq 'Insecure')
-				{$details.Add("Provably unsigned: zone '$($proof.Zone)' has an authenticated insecure delegation ($($proof.Reason))")}
-				if ($proof.Status -eq 'Secure')
-				{
-					$status = 'Bogus'
-					$details.Add("The zone is signed (chain authenticated to '$($proof.Zone)') but the answer has no RRSIG - signatures were stripped or withheld")
-				}
-				if ($proof.Status -eq 'Bogus')
-				{
-					$status = 'Bogus'
-					$details.Add("Chain of trust broken at '$($proof.Zone)': $($proof.Reason)")
-				}
-				if ($proof.Status -eq 'Indeterminate')
-				{$details.Add("Not proven whether the zone is legitimately unsigned: $($proof.Reason)")}
-			}
-			return [pscustomobject]@{
-				Status        = $status
-				Details       = $details.ToArray()
-				Chain         = $chain
-				DnskeyRecords = @()
-				DsRecords     = @()
-			}
-		}
+		# An answer with no signature at all is 'Unsigned' only when every owner name is proven unsigned.
+		$unsigned = $rrsigs.Count -eq 0
+		if ($unsigned)
+		{$details.Add('No RRSIG records in response - response is not signed')}
 
 		$rrsets = @($Answers | Where-Object -FilterScript { $_.Type -ne 46 } |
-				Group-Object -Property { '{0}|{1}' -f $_.Name.TrimEnd('.').ToLower(), $_.Type })
+				Group-Object -Property { '{0}|{1}|{2}' -f $_.Name.TrimEnd('.').ToLower(), $_.Type, (Get-DnsRecordClass -Record $_) })
 
 		$bogus = $false
 		$indeterminate = $false
@@ -118,7 +90,8 @@
 			$typeName = Format-DnsTypeName -Type $members[0].Type
 
 			$covering = @($rrsigs | Where-Object -FilterScript {
-					[int]$_.RDataObject.TypeCovered -eq [int]$members[0].Type -and $_.Name.TrimEnd('.').ToLower() -eq $owner
+					[int]$_.RDataObject.TypeCovered -eq [int]$members[0].Type -and $_.Name.TrimEnd('.').ToLower() -eq $owner -and
+					(Get-DnsRecordClass -Record $_) -eq (Get-DnsRecordClass -Record $members[0])
 				})
 			if ($covering.Count -eq 0)
 			{
@@ -197,7 +170,7 @@
 				{
 					# RFC 4035 5.2: cannot verify with an algorithm we do not implement -> unsigned, not bogus.
 					$rrInsecure = $true
-					$failure = "signature algorithm not supported by this module - treated as unsigned (RFC 4035 5.2): $($check.Reason)"
+					$failure = "signature algorithm or key size not supported by this module - treated as unsigned (RFC 4035 5.2): $($check.Reason)"
 				}
 				if (-not $check.Unsupported)
 				{$rrBogus = $true}
@@ -251,7 +224,7 @@
 		# CNAME terminus. Every RRset above verified, but a CNAME chain can be CUT SHORT: an on-path attacker who drops the records
 		# after a signed CNAME leaves a perfectly valid-looking, truncated answer. Follow the chain from the query name; the name it
 		# ends at must have data of the queried type, or an authenticated NODATA / NXDOMAIN for it.
-		if ($null -ne $Response -and $QueryType -gt 0 -and $QueryType -ne 5 -and $QueryType -ne 255 -and $QueryName -ne '' -and -not $bogus)
+		if ($null -ne $Response -and $QueryType -gt 0 -and $QueryType -ne 5 -and $QueryType -ne 255 -and $QueryName -ne '' -and -not $bogus -and (-not $unsigned -or @($Answers | Where-Object -FilterScript { $_.Type -eq 5 }).Count -gt 0))
 		{
 			$current = $QueryName.Trim().TrimEnd('.').ToLower()
 			for ($hop = 0; $hop -lt 9; $hop++)
@@ -283,6 +256,9 @@
 		{$status = 'Insecure'}
 		if ($indeterminate)
 		{$status = 'Indeterminate'}
+		# 'Unsigned' is a proven statement; a stripped answer that could not be proven either way is Indeterminate.
+		if ($unsigned)
+		{$status = if ($insecure -and -not $indeterminate) {'Unsigned'} else {'Indeterminate'}}
 		if ($bogus)
 		{$status = 'Bogus'}
 

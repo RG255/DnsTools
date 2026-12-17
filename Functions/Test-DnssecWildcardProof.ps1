@@ -73,6 +73,9 @@
 		{
 			if (-not (Test-DnssecNsecSpan -Record $rr -Name $nextCloserName))
 			{continue}
+			# A delegation or DNAME record says nothing about names below its owner.
+			if ((Test-DnsNameBelow -Name $nextCloserName -Ancestor $rr.Name.TrimEnd('.').ToLower()) -and (Test-DnssecDelegationType -Types $rr.RDataObject.Types))
+			{continue}
 			if ((Test-DnssecRrsetSignature -Rrset @($rr) -Rrsigs $sigs -KeyRecords $Keys -ZoneName $Zone).Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC covers the next closer name '$nextCloserName'" }}
 		}

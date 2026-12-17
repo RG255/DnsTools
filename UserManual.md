@@ -12,7 +12,7 @@ Core editions). Both hosts are tested on Windows; PowerShell 5.0 is not supporte
 The module lives in a folder named after its version, inside a module folder on your
 `$env:PSModulePath` (see the README for install commands), for example:
 ```
-C:\Program Files\PowerShell\Modules\DnsTools\0.8\
+C:\Program Files\PowerShell\Modules\DnsTools\0.9\
 ```
 
 The module takes its name from its module file (`DnsTools.psm1`), not from the folder it sits in, so a copy in a
@@ -48,6 +48,7 @@ Resolve-DnsIterative -Name <domain> -DualStack
 | `-IPAddr` | IP address for reverse DNS (PTR) lookup (IPv4 or IPv6) |
 | `-Type` | Record type: A, AAAA, MX, NS, TXT, CNAME, SOA, SRV, CAA, etc. |
 | `-DualStack` | Query for both A and AAAA records simultaneously |
+| `-RootServers` | Root server addresses to start from (default: the module's root hints, see "Root hints" below) |
 | `-ValidateDnssec` | Perform DNSSEC validation on the response |
 | `-Trace` | Enable trace output for debugging resolution steps |
 | `-DoT` | DNS-over-TLS server address (e.g., "1.1.1.1", "dns.google:853") |
@@ -82,7 +83,8 @@ IPSECKEY, and OPENPGPKEY were added in 0.5: RP exposes `MailBox`/`TxtDomain`; IP
 ### Root hints and offline resolution
 
 The iterative resolver bootstraps from the root servers. **Importing the module makes no network request**:
-the root list is loaded the first time a query needs it. At that point DnsTools fetches the current
+the root list is loaded the first time a query needs it (iterative lookups and DNSSEC validation; a `-DoT` or
+`-DoH` lookup without `-ValidateDnssec` never loads it). At that point DnsTools fetches the current
 `named.root` from internic over HTTPS (TLS-authenticated, 30 second timeout) and uses it directly, for the rest of
 the session. When that fetch fails (offline / blocked) it falls back, in order, to:
 
@@ -188,7 +190,9 @@ Test-DnssecValidation -Name www.cloudflare.com
 | `Reason` / `Details` | A one-line summary, and one line per RRset checked |
 | `Answer`, `Rrsigs`, `Dnskeys` | The answer records, their signatures and the authenticated keys |
 | `Chain` | The authenticated DNSKEYs per signing zone |
-| `Negative` | `NXDOMAIN` or `NODATA` when the answer is an authenticated denial of existence |
+| `Negative` | `NXDOMAIN` or `NODATA` when the answer is a denial of existence (present only then) |
+
+If the lookup itself fails (no server answered, bad name), the object has `Valid` `$false` and a `Reason`, and no `Status`.
 
 What each status means:
 
@@ -196,14 +200,24 @@ What each status means:
 |--------|---------|
 | `Secure` | Every RRset in the answer has a valid signature from a key authenticated to the root trust anchor. |
 | `Insecure` | Part of the answer is provably unsigned: the parent proves, with signed NSEC/NSEC3 records, that the delegation has no DS. This is normal for unsigned domains, not an attack signal. |
-| `Unsigned` | The answer carries no signatures at all. `DnssecDetails` says whether the zone is provably unsigned or whether that could not be established. |
-| `Indeterminate` | Nothing failed outright, but it could not be proven (a lookup in the chain failed, no trust anchor is configured, or a "no DS" answer was not backed by a signed proof). |
+| `Unsigned` | The answer carries no signatures at all, and every name in it is provably in an unsigned zone. |
+| `Indeterminate` | Nothing failed outright, but it could not be proven (an answer without signatures whose zone is not proven unsigned, a lookup in the chain failed, no trust anchor is configured, or a "no DS" answer was not backed by a signed proof). |
 | `Bogus` | A signature or link in the chain failed, or a signed zone's answer was stripped of its signatures or its denial-of-existence proof. Treat the data as untrustworthy. |
 
 Authenticated denial of existence: for a name or type that does not exist, `Resolve-Dnssec` checks the signed SOA plus the NSEC or NSEC3
 records (including the NSEC3 closest-encloser proof for NXDOMAIN) and reports `Negative` as `NXDOMAIN` or `NODATA`. Wildcard-synthesised NODATA answers are reported `Indeterminate` rather than guessed, and an NXDOMAIN proved only by an NSEC3 opt-out span is `Insecure` (an unsigned delegation could exist there).
 
-Wildcard-expanded positive answers are accepted only with the signed proof that the exact name does not exist; unsupported signature algorithms (and delegations whose DS uses only an unsupported algorithm or digest type) are treated as unsigned (`Insecure`), as the RFCs require.
+Wildcard-expanded positive answers are accepted only with the signed proof that the exact name does not exist.
+
+Unsupported algorithms: a zone is treated as unsigned (`Insecure`) for this reason only when its authenticated keys (the ones the
+DS names, where there is a DS) offer no supported algorithm and key size, or its DS uses only an unsupported algorithm or digest
+type. When the zone does have a usable key, a signature that names an unsupported algorithm or an undersized key cannot lower the
+result: without a valid signature the answer is `Bogus` (RFC 4035 section 5.2, RFC 6840 sections 5.2 and 5.11). An undersized key
+of such a zone that really did sign the data gives `Insecure`. For a zone's own keys the DS records decide: undersized keys give
+`Insecure` only when every DS record names a key the zone publishes and none of those keys is large enough.
+
+An answer with no signature is `Unsigned` only when every owner name is proven to be in an unsigned zone; it is `Bogus` when one is in a signed zone and `Indeterminate` when that cannot be established. A
+signature whose Labels field is larger than the owner name's label count is rejected (RFC 4035 section 5.3.1).
 
 Supported signature algorithms: RSA/SHA-256 (8), RSA/SHA-512 (10), ECDSA P-256 (13), ECDSA P-384 (14) and Ed25519 (15).
 Ed448 (16) is not supported; a zone signed only with it is reported as not validated.
@@ -221,12 +235,27 @@ These module variables can be changed after import (for example `$DnssecMinRsaBi
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `DnssecMinRsaBits` | `1024` | Smallest RSA modulus (bits) accepted when verifying a signature. A smaller key is not used and the answer is `Insecure`, never `Secure`. 1024 is the default because many real zones, including some TLD zone-signing keys, still use it; set 2048 for a stricter policy. |
+| `DnssecMinRsaBits` | `1024` | Smallest RSA modulus (bits) accepted when verifying a signature. A smaller key never makes an answer `Secure` (see "Unsupported algorithms" above for `Insecure` or `Bogus`). 1024 is the default because many real zones, including some TLD zone-signing keys, still use it; set 2048 for a stricter policy. |
 | `DnssecClockSkewSeconds` | `30` | Seconds of clock difference tolerated at both ends of a signature's validity period (a signature that starts up to 30 seconds in the future, or ended up to 30 seconds ago, is accepted). |
 | `DnssecMaxNsec3Iterations` | `2500` | Largest NSEC3 iteration count that is hashed; a higher count is not computed and the proof is not accepted. |
 
 Trust anchors read from IANA's `root-anchors.xml` (or a JSON file with `validFrom` / `validUntil` entries) are used only
 inside their validity window: an anchor that is not valid yet (allowing the same clock tolerance) or has expired is skipped.
+
+### What is accepted from a server
+The iterative resolver checks what each nameserver sends:
+- A referral is followed only when it leads further down towards the name asked for.
+- Answer records are used only for that name, or for a CNAME target inside the zone the answering server is responsible for.
+  Any other target is looked up separately.
+- Glue addresses are used for nameservers under the parent of the referring zone (for a `.com` referral that is any name,
+  `.net` nameservers included), and only as the next servers to ask. Other nameserver names are resolved separately; glue
+  offered for them is used only when none of them resolves.
+- When nameserver names have to be resolved, lookups stop once two of them have given an address, at most six are tried per
+  delegation, and one resolution spends at most 100 queries on them. If the servers chosen all fail to answer, the remaining names
+  are tried within the same limits.
+- A name may use at most 127 compression pointers.
+
+`-DoT` and `-DoH` lookups are answered by the recursive resolver you name, and these checks do not apply to them.
 
 ### CNAME Chain Resolution
 The resolver automatically follows CNAME chains:
@@ -328,7 +357,7 @@ does not check revocation, and the module says so in the catch audit.
 | `QueryName` | The domain that was queried |
 | `QueryType` | Record type with code, e.g., "A(1)", "AAAA(28)" |
 | `Status` | Success, BailOut, Partial, or InvalidArgument |
-| `Server` | The authoritative server that provided the answer |
+| `Server` | The server that provided the answer: the authoritative server for an iterative lookup, or `Answer from <server>` for a `-DoT` / `-DoH` lookup |
 | `Flags` | DNS header flags, e.g., "0x8500 (QR, AA, RD)" |
 | `OpCode` | Query operation type (usually QUERY) |
 | `RCode` | Response code, e.g., "NOERROR(0)", "NXDOMAIN(3)" |
@@ -482,7 +511,7 @@ did not answer for a DNSKEY or DS lookup, or a delegation has no DS record but t
 
 ### DNSSEC Status: Insecure or Unsigned
 Not an error. `Insecure` means the domain (or part of the answer) is provably in an unsigned zone; `Unsigned` means the answer had no
-signatures. Check `DnssecDetails` to see whether the zone is provably unsigned or whether that could not be established.
+signatures and its zone is provably unsigned. An answer without signatures that cannot be proven either way is `Indeterminate`.
 
 ### No EDNS in output
 Not all servers respond with EDNS/OPT records. EDNS info appears only when the server includes it.
@@ -557,6 +586,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9**: security hardening. A forged signature of an unsupported algorithm or key size can no longer turn a signed zone's answer into `Insecure`; referrals, answer records and glue are checked against the zone of the server that sent them; record data is parsed strictly within its declared length; the trust anchor file is replaced only after the new one is checked; DoH certificate policy and results are kept per request; DoT / DoH lookups no longer load the root server list; denial proofs reject delegation and DNAME closest enclosers, unsigned answers are checked for every owner name, and compression pointers and nameserver lookups are bounded (further nameserver names are tried when the first servers all fail); an answer without signatures is `Unsigned` only when proven, otherwise `Indeterminate`. See CHANGELOG.md.
 - **0.8**: DNSSEC validation rebuilt on a real chain of trust (keys authenticated from the root trust anchor; an invalid signature is now
   actually rejected); authenticated NXDOMAIN/NODATA and insecure-delegation proofs (NSEC and NSEC3); algorithms 5, 7, 10, 14 and 15 added;
   several trust anchors per zone; NXDOMAIN/NODATA returned as answers; CNAME and nameserver loop limits; glue accepted only for named

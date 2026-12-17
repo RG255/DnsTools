@@ -79,6 +79,15 @@
 		}
 	}
 
+	# A delegation record is the parent's and can only deny a DS.
+	if ($QueryType -ne 43 -and $ce.Record.Types -contains 2 -and $ce.Record.Types -notcontains 6)
+	{
+		return [pscustomobject]@{
+			Nodata = $false
+			Reason = 'The record is a delegation record'
+		}
+	}
+
 	# 2. Type bitmap check
 	$bitmap = $ce.Record.Types
 	$typeExists = $bitmap -contains $QueryType

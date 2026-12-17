@@ -10,9 +10,8 @@
 		parent-signed DS, a DS-authenticated DNSKEY, and a DNSKEY RRset signed by that key). Chain holds the
 		authenticated DNSKEY records for every signing zone involved, keyed by zone name.
 
-		0.8: the previous version loaded the root anchor and then never used it, and walked every label of the
-		host name as if it were a zone. The walk is now driven by the RRSIG signer names, so a host name that
-		is not a zone apex no longer breaks it.
+		The walk is driven by the RRSIG signer names, so a host name that is not a zone apex works too.
+		Valid is $true only for a fully authenticated (Secure) answer; Leaf holds the Resolve-Dnssec result.
 
 		.PARAMETER name
 		The fully qualified domain name to validate.
@@ -38,7 +37,7 @@
 		$type = 'A',
 
 		[Parameter(DontShow)]
-		[string[]]$RootServers = (Get-DnsRootServerAddress),
+		[string[]]$RootServers,
 
 		[switch]$Trace
 	)

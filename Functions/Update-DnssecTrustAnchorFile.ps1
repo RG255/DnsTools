@@ -14,24 +14,35 @@
         Root key rollovers are rare (the last one was in 2018), but when they occur,
         this function can be used to update the local trust anchors.
 
+        The download is checked against IANA's detached signature (root-anchors.p7s), and the signing chain must
+        end at the ICANN Root CA; if that check fails nothing is saved. Anchors outside their validity window are
+        skipped. The old file is replaced only after the new one has been written and read back.
+
         The file is kept inside the module folder, so that only an administrator can change what the module trusts.
         For an installed module, run this from an elevated window. Installing or updating the module replaces the file
-        with the copy shipped in that release.
+        with the copy shipped in that release. -WhatIf shows what would be written without writing.
+
+        Returns the anchors that were found.
 
     .PARAMETER OutputPath
         Optional path to write the updated trust anchors JSON file.
         Defaults to the module's Helpers\trust-anchors.json file.
 
     .PARAMETER Force
-        Overwrite the existing trust anchors file without prompting.
+        Overwrite the existing trust anchors file without asking for confirmation. -WhatIf is still honoured.
+
+    .PARAMETER SkipSignatureCheck
+        Do not verify IANA's signature on the download. The anchors are then trusted on the strength of the HTTPS
+        connection alone; use it only on a machine that cannot build the signing certificate's chain.
 
     .EXAMPLE
         Update-DnssecTrustAnchorFile
-        Fetches and displays the current IANA root trust anchors.
+        Fetches and verifies the current IANA root trust anchors, then asks before overwriting the module's
+        trust-anchors.json.
 
     .EXAMPLE
         Update-DnssecTrustAnchorFile -Force
-        Updates the module's trust-anchors.json with current IANA root anchors.
+        Updates the module's trust-anchors.json with the current IANA root anchors, without the confirmation prompt.
     #>
 	[CmdletBinding(SupportsShouldProcess)]
 	param(
@@ -136,12 +147,35 @@
 	if ($Force) { $ConfirmPreference = 'None' }
 	if ($PSCmdlet.ShouldProcess($OutputPath, 'Update trust anchors file')) {
 		$json = $anchors | ConvertTo-Json -Depth 10
+		# Written beside the target and swapped in only when complete and readable, so a failure leaves the old file whole.
+		$tempPath = $null
 		try
-		{Set-Content -Path $OutputPath -Value $json -Encoding UTF8 -ErrorAction Stop}
+		{
+			$target = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputPath)
+			$tempPath = '{0}.{1}.tmp' -f $target, [guid]::NewGuid().ToString('N')
+			Set-Content -LiteralPath $tempPath -Value $json -Encoding UTF8 -ErrorAction Stop
+			$written = @(Get-Content -Raw -LiteralPath $tempPath -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop | ForEach-Object { $_ })
+			if ($written.Count -ne $anchors.Count -or @($written | Where-Object { -not $_.DigestHex }).Count -gt 0)
+			{throw 'the file written does not hold the downloaded anchors'}
+			if ([System.IO.File]::Exists($target))
+			{[System.IO.File]::Replace($tempPath, $target, [System.Management.Automation.Language.NullString]::Value)}
+			else
+			{[System.IO.File]::Move($tempPath, $target)}
+		}
 		catch
 		{
 			Write-MyCatchAudit -Source "Update-DnssecTrustAnchorFile: could not write '$OutputPath'" -ErrorRecord $_
 			throw "The trust anchors were NOT saved to '$OutputPath': $($_.Exception.Message) An installed module's folder can only be written from an elevated window."
+		}
+		finally
+		{
+			if ($tempPath -and [System.IO.File]::Exists($tempPath))
+			{
+				try
+				{[System.IO.File]::Delete($tempPath)}
+				catch
+				{Write-MyCatchAudit -Source "Update-DnssecTrustAnchorFile: could not remove the temporary file '$tempPath'" -ErrorRecord $_}
+			}
 		}
 		Write-Host "Trust anchors written to: $OutputPath" -ForegroundColor Yellow
 

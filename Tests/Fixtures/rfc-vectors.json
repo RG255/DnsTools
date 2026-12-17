@@ -1,0 +1,1145 @@
+{
+  "records": [
+    {
+      "rfc": "5702",
+      "owner": "example.net.",
+      "type": "DNSKEY",
+      "fields": [
+        "256",
+        "3",
+        "8",
+        "AwEAAcFcGsaxxdgiuuGmCkVI",
+        "my4h99CqT7jwY3pexPGcnUFtR2Fh36BponcwtkZ4cAgtvd4Qs8P",
+        "kxUdp6p/DlUmObdk="
+      ]
+    },
+    {
+      "rfc": "5702",
+      "owner": "www.example.net.",
+      "type": "A",
+      "fields": [
+        "192.0.2.91"
+      ]
+    },
+    {
+      "rfc": "5702",
+      "owner": "www.example.net.",
+      "type": "RRSIG",
+      "fields": [
+        "A",
+        "8",
+        "3",
+        "3600",
+        "20300101000000",
+        "20000101000000",
+        "9033",
+        "example.net.",
+        "kRCOH6u7l0QGy9qpC9",
+        "l1sLncJcOKFLJ7GhiUOibu4teYp5VE9RncriShZNz85mwlMgNEa",
+        "cFYK/lPtPiVYP4bwg=="
+      ]
+    },
+    {
+      "rfc": "5702",
+      "owner": "example.net.",
+      "type": "DNSKEY",
+      "fields": [
+        "256",
+        "3",
+        "10",
+        "AwEAAdHoNTOW+et86KuJOWRD",
+        "p1pndvwb6Y83nSVXXyLA3DLroROUkN6X0O6pnWnjJQujX/AyhqFD",
+        "xj13tOnD9u/1kTg7cV6rklMrZDtJCQ5PCl/D7QNPsgVsMu1J2Q8g",
+        "pMpztNFLpPBz1bWXjDtaR7ZQBlZ3PFY12ZTSncorffcGmhOL"
+      ]
+    },
+    {
+      "rfc": "5702",
+      "owner": "www.example.net.",
+      "type": "A",
+      "fields": [
+        "192.0.2.91"
+      ]
+    },
+    {
+      "rfc": "5702",
+      "owner": "www.example.net.",
+      "type": "RRSIG",
+      "fields": [
+        "A",
+        "10",
+        "3",
+        "3600",
+        "20300101000000",
+        "20000101000000",
+        "3740",
+        "example.net.",
+        "tsb4wnjRUDnB1BUi+t",
+        "6TMTXThjVnG+eCkWqjvvjhzQL1d0YRoOe0CbxrVDYd0xDtsuJRa",
+        "eUw1ep94PzEWzr0iGYgZBWm/zpq+9fOuagYJRfDqfReKBzMweOL",
+        "DiNa8iP5g9vMhpuv6OPlvpXwm9Sa9ZXIbNl1MBGk0fthPgxdDLw",
+        "="
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "example.net.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "13",
+        "GojIhhXUN/u4v54ZQqGSnyhWJwaubCvTmeexv7bR6edb",
+        "krSqQpF64cYbcB7wNcP+e+MAnLr+Wi9xMWyQLc8NAA=="
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "example.net.",
+      "type": "DS",
+      "fields": [
+        "55648",
+        "13",
+        "2",
+        "b4c8c1fe2e7477127b27115656ad6256f424625bf5c1",
+        "e2770ce6d6e37df61d17"
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "www.example.net.",
+      "type": "A",
+      "fields": [
+        "192.0.2.1"
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "www.example.net.",
+      "type": "RRSIG",
+      "fields": [
+        "A",
+        "13",
+        "3",
+        "3600",
+        "20100909100439",
+        "20100812100439",
+        "55648",
+        "example.net.",
+        "qx6wLYqmh+l9oCKTN6qIc+bw6ya+KJ8oMz0YP107epXA",
+        "yGmt+3SNruPFKG7tZoLBLlUzGGus7ZwmwWep666VCw=="
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "example.net.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "14",
+        "xKYaNhWdGOfJ+nPrL8/arkwf2EY3MDJ+SErKivBVSum1",
+        "w/egsXvSADtNJhyem5RCOpgQ6K8X1DRSEkrbYQ+OB+v8",
+        "/uX45NBwY8rp65F6Glur8I/mlVNgF6W/qTI37m40"
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "example.net.",
+      "type": "DS",
+      "fields": [
+        "10771",
+        "14",
+        "4",
+        "72d7b62976ce06438e9c0bf319013cf801f09ecc84b8",
+        "d7e9495f27e305c6a9b0563a9b5f4d288405c3008a94",
+        "6df983d6"
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "www.example.net.",
+      "type": "A",
+      "fields": [
+        "192.0.2.1"
+      ]
+    },
+    {
+      "rfc": "6605",
+      "owner": "www.example.net.",
+      "type": "RRSIG",
+      "fields": [
+        "A",
+        "14",
+        "3",
+        "3600",
+        "20100909102025",
+        "20100812102025",
+        "10771",
+        "example.net.",
+        "/L5hDKIvGDyI1fcARX3z65qrmPsVz73QD1Mr5CEqOiLP",
+        "95hxQouuroGCeZOvzFaxsT8Glr74hbavRKayJNuydCuz",
+        "WTSSPdz7wnqXL5bdcJzusdnI0RSMROxxwGipWcJm"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "15",
+        "l02Woi0iS8Aa25FQkUd9RMzZHJpBoRQwAQEX1SxZJA4="
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DS",
+      "fields": [
+        "3613",
+        "15",
+        "2",
+        "3aa5ab37efce57f737fc1627013fee07bdf241bd10f3b1964ab55c78e79",
+        "a304b"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "MX",
+      "fields": [
+        "10",
+        "mail.example.com."
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "RRSIG",
+      "fields": [
+        "MX",
+        "3",
+        "3600",
+        "1440021600",
+        "1438207200",
+        "3613",
+        "example.com.",
+        "Edk+IB9KNNWg0HAjm7FazXyrd5m3Rk8zNZbvNpAcM+eysqcUOMIjWoevFkj",
+        "H5GaMWeG96GUVZu6ECKOQmemHDg=="
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "15",
+        "zPnZ/QwEe7S8C5SPz2OfS5RR40ATk2/rYnE9xHIEijs="
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DS",
+      "fields": [
+        "35217",
+        "15",
+        "2",
+        "401781b934e392de492ec77ae2e15d70f6575a1c0bc59c5275c04ebe80c",
+        "6614c"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "MX",
+      "fields": [
+        "10",
+        "mail.example.com."
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "RRSIG",
+      "fields": [
+        "MX",
+        "3",
+        "3600",
+        "1440021600",
+        "1438207200",
+        "35217",
+        "example.com.",
+        "5LL2obmzdqjWI+Xto5eP5adXt/T5tMhasWvwcyW4L3SzfcRawOle9bodhC+",
+        "oip9ayUGjY9T/rL4rN3bOuESGDA=="
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "16",
+        "3kgROaDjrh0H2iuixWBrc8g2EpBBLCdGzHmn+G2MpTPhpj/OiBVHHSfPodx",
+        "1FYYUcJKm1MDpJtIA"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DS",
+      "fields": [
+        "9713",
+        "16",
+        "2",
+        "6ccf18d5bc5d7fc2fceb1d59d17321402f2aa8d368048db93dd811f5cb2",
+        "b19c7"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "MX",
+      "fields": [
+        "10",
+        "mail.example.com."
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "RRSIG",
+      "fields": [
+        "MX",
+        "3",
+        "3600",
+        "1440021600",
+        "1438207200",
+        "9713",
+        "example.com.",
+        "Nmc0rgGKpr3GKYXcB1JmqqS4NYwhmechvJTqVzt3jR+Qy/lSLFoIk1L+9e3",
+        "9GPL+5tVzDPN3f9kAwiu8KCuPPjtl227ayaCZtRKZuJax7n9NuYlZJIusX0",
+        "SOIOKBGzG+yWYtz1/jjbzl5GGkWvREUCUA"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DNSKEY",
+      "fields": [
+        "257",
+        "3",
+        "16",
+        "kkreGWoccSDmUBGAe7+zsbG6ZAFQp+syPmYUurBRQc3tDjeMCJcVMRDmgcN",
+        "Lp5HlHAMy12VoISsA"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "DS",
+      "fields": [
+        "38353",
+        "16",
+        "2",
+        "645ff078b3568f5852b70cb60e8e696cc77b75bfaaffc118cf79cbda1ba",
+        "28af4"
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "MX",
+      "fields": [
+        "10",
+        "mail.example.com."
+      ]
+    },
+    {
+      "rfc": "8080",
+      "owner": "example.com.",
+      "type": "RRSIG",
+      "fields": [
+        "MX",
+        "3",
+        "3600",
+        "1440021600",
+        "1438207200",
+        "38353",
+        "example.com.",
+        "+JjANio/LIzp7osmMYE5XD3H/YES8kXs5Vb9H8MjPS8OAGZMD37+LsCIcjg",
+        "5ivt0d4Om/UaqETEAsJjaYe56CEQP5lhRWuD2ivBqE0zfwJTyp4WqvpULbp",
+        "vaukswvv/WNEFxzEYQEIm9+xDlXj4pMAMA"
+      ]
+    },
+    {
+      "rfc": "4034",
+      "owner": "5.4.",
+      "type": "DS",
+      "fields": [
+        "RR",
+        "Example"
+      ]
+    },
+    {
+      "rfc": "4034",
+      "owner": "dskey.example.com.",
+      "type": "DNSKEY",
+      "fields": [
+        "256",
+        "3",
+        "5",
+        "AQOeiiR0GOMYkDshWoSKz9Xz",
+        "fwJr1AYtsmx3TGkJaNXVbfi/",
+        "2pHm822aJ5iI9BMzNXxeYCmZ",
+        "DRD99WYwYqUSdjMmmAphXdvx",
+        "egXd/M5+X7OrzKBaMbCVdFLU",
+        "Uh6DhweJBjEVv5f2wwjM9Xzc",
+        "nOf+EPbtG9DMBmADjFDc2w/r",
+        "ljwvFw=="
+      ]
+    },
+    {
+      "rfc": "4034",
+      "owner": "dskey.example.com.",
+      "type": "DS",
+      "fields": [
+        "60485",
+        "5",
+        "1",
+        "2BB183AF5F22588179A53B0A",
+        "98631FAD1A292118"
+      ]
+    }
+  ],
+  "nsec3Hashes": [
+    {
+      "name": "*.w.example",
+      "hash": "r53bq7cc2uvmubfu5ocmm6pers9tk9en"
+    },
+    {
+      "name": "*.x.w.example",
+      "hash": "92pqneegtaue7pjatc3l3qnk738c6v5m"
+    },
+    {
+      "name": "2t7b4g4vsa5smi47k61mv5bv1a22bojr.example",
+      "hash": "kohar7mbb8dc2ce8a9qvl8hon4k53uhi"
+    },
+    {
+      "name": "a.example",
+      "hash": "35mthgpgcu1qg68fab165klnsnk3dpvl"
+    },
+    {
+      "name": "ai.example",
+      "hash": "gjeqe526plbf1g8mklp59enfd789njgi"
+    },
+    {
+      "name": "c.example",
+      "hash": "4g6p9u5gvfshp30pqecj98b3maqbn1ck"
+    },
+    {
+      "name": "c.x.w.example",
+      "hash": "0va5bpr2ou0vk0lbqeeljri88laipsfh"
+    },
+    {
+      "name": "example",
+      "hash": "0p9mhaveqvm6t7vbl5lop2u3t2rp3tom"
+    },
+    {
+      "name": "ns1.example",
+      "hash": "2t7b4g4vsa5smi47k61mv5bv1a22bojr"
+    },
+    {
+      "name": "ns2.example",
+      "hash": "q04jkcevqvmu85r014c7dkba38o0ji5r"
+    },
+    {
+      "name": "w.example",
+      "hash": "k8udemvp1j2f7eg6jebps17vp3n8i58h"
+    },
+    {
+      "name": "x.w.example",
+      "hash": "b4um86eghhds6nea196smvmlo4ors995"
+    },
+    {
+      "name": "x.y.w.example",
+      "hash": "2vptu5timamqttgl4luu9kg21e0aor3s"
+    },
+    {
+      "name": "xx.example",
+      "hash": "t644ebqk9bibcna874givr6joj62mlhv"
+    },
+    {
+      "name": "y.w.example",
+      "hash": "ji6neoaepv8b5o6k4ev33abha8ht9fgc"
+    },
+    {
+      "name": "z.w.example",
+      "hash": "qlu7gtfaeh0ek0c05ksfhdpbcgglbe03"
+    }
+  ],
+  "responses": [
+    {
+      "rfc": "4035",
+      "section": "B.1",
+      "title": "Answer",
+      "rcode": 0,
+      "qname": "x.w.example.",
+      "qtype": "MX",
+      "answer": [
+        {
+          "owner": "x.w.example.",
+          "type": "MX",
+          "fields": [
+            "1",
+            "xx.example."
+          ]
+        }
+      ],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns1.example."
+          ]
+        },
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns2.example."
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.2",
+      "title": "Name Error",
+      "rcode": 3,
+      "qname": "ml.example.",
+      "qtype": "A",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1081539377",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "b.example.",
+          "type": "NSEC",
+          "fields": [
+            "ns1.example.",
+            "NS",
+            "RRSIG",
+            "NSEC"
+          ]
+        },
+        {
+          "owner": "example.",
+          "type": "NSEC",
+          "fields": [
+            "a.example.",
+            "NS",
+            "SOA",
+            "MX",
+            "RRSIG",
+            "NSEC",
+            "DNSKEY"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.3",
+      "title": "No Data Error",
+      "rcode": 0,
+      "qname": "ns1.example.",
+      "qtype": "MX",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1081539377",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "ns1.example.",
+          "type": "NSEC",
+          "fields": [
+            "ns2.example.",
+            "A",
+            "RRSIG",
+            "NSEC"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.4",
+      "title": "Referral to Signed Zone",
+      "rcode": 0,
+      "qname": "mc.a.example.",
+      "qtype": "MX",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "a.example.",
+          "type": "NS",
+          "fields": [
+            "ns1.a.example."
+          ]
+        },
+        {
+          "owner": "a.example.",
+          "type": "NS",
+          "fields": [
+            "ns2.a.example."
+          ]
+        },
+        {
+          "owner": "a.example.",
+          "type": "DS",
+          "fields": [
+            "57855",
+            "5",
+            "1",
+            "B6DCD485719ADCA18E5F3D48A2331627FDD3",
+            "636B"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.5",
+      "title": "Referral to Unsigned Zone",
+      "rcode": 0,
+      "qname": "mc.b.example.",
+      "qtype": "MX",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "b.example.",
+          "type": "NS",
+          "fields": [
+            "ns1.b.example."
+          ]
+        },
+        {
+          "owner": "b.example.",
+          "type": "NS",
+          "fields": [
+            "ns2.b.example."
+          ]
+        },
+        {
+          "owner": "b.example.",
+          "type": "NSEC",
+          "fields": [
+            "ns1.example.",
+            "NS",
+            "RRSIG",
+            "NSEC"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.6",
+      "title": "Wildcard Expansion",
+      "rcode": 0,
+      "qname": "a.z.w.example.",
+      "qtype": "MX",
+      "answer": [
+        {
+          "owner": "a.z.w.example.",
+          "type": "MX",
+          "fields": [
+            "1",
+            "ai.example."
+          ]
+        }
+      ],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns1.example."
+          ]
+        },
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns2.example."
+          ]
+        },
+        {
+          "owner": "x.y.w.example.",
+          "type": "NSEC",
+          "fields": [
+            "xx.example.",
+            "MX",
+            "RRSIG",
+            "NSEC"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.7",
+      "title": "Wildcard No Data Error",
+      "rcode": 0,
+      "qname": "a.z.w.example.",
+      "qtype": "AAAA",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1081539377",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "x.y.w.example.",
+          "type": "NSEC",
+          "fields": [
+            "xx.example.",
+            "MX",
+            "RRSIG",
+            "NSEC"
+          ]
+        },
+        {
+          "owner": "*.w.example.",
+          "type": "NSEC",
+          "fields": [
+            "x.w.example.",
+            "MX",
+            "RRSIG",
+            "NSEC"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "4035",
+      "section": "B.8",
+      "title": "DS Child Zone No Data Error",
+      "rcode": 0,
+      "qname": "example.",
+      "qtype": "DS",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1081539377",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "example.",
+          "type": "NSEC",
+          "fields": [
+            "a.example.",
+            "NS",
+            "SOA",
+            "MX",
+            "RRSIG",
+            "NSEC",
+            "DNSKEY"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.1",
+      "title": "Name Error",
+      "rcode": 3,
+      "qname": "a.c.x.w.example.",
+      "qtype": "A",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "0p9mhaveqvm6t7vbl5lop2u3t2rp3tom.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "2t7b4g4vsa5smi47k61mv5bv1a22bojr",
+            "MX",
+            "DNSKEY",
+            "NS",
+            "SOA",
+            "NSEC3PARAM",
+            "RRSIG"
+          ]
+        },
+        {
+          "owner": "b4um86eghhds6nea196smvmlo4ors995.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "gjeqe526plbf1g8mklp59enfd789njgi",
+            "MX",
+            "RRSIG"
+          ]
+        },
+        {
+          "owner": "35mthgpgcu1qg68fab165klnsnk3dpvl.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "b4um86eghhds6nea196smvmlo4ors995",
+            "NS",
+            "DS",
+            "RRSIG"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.2",
+      "title": "No Data Error",
+      "rcode": 0,
+      "qname": "ns1.example.",
+      "qtype": "MX",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "2t7b4g4vsa5smi47k61mv5bv1a22bojr.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "2vptu5timamqttgl4luu9kg21e0aor3s",
+            "A",
+            "RRSIG"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.2.1",
+      "title": "No Data Error, Empty Non-Terminal",
+      "rcode": 0,
+      "qname": "y.w.example.",
+      "qtype": "A",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "ji6neoaepv8b5o6k4ev33abha8ht9fgc.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "k8udemvp1j2f7eg6jebps17vp3n8i58h"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.3",
+      "title": "Referral to an Opt-Out Unsigned Zone",
+      "rcode": 0,
+      "qname": "mc.c.example.",
+      "qtype": "MX",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "c.example.",
+          "type": "NS",
+          "fields": [
+            "ns1.c.example."
+          ]
+        },
+        {
+          "owner": "c.example.",
+          "type": "NS",
+          "fields": [
+            "ns2.c.example."
+          ]
+        },
+        {
+          "owner": "35mthgpgcu1qg68fab165klnsnk3dpvl.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "b4um86eghhds6nea196smvmlo4ors995",
+            "NS",
+            "DS",
+            "RRSIG"
+          ]
+        },
+        {
+          "owner": "0p9mhaveqvm6t7vbl5lop2u3t2rp3tom.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "2t7b4g4vsa5smi47k61mv5bv1a22bojr",
+            "MX",
+            "DNSKEY",
+            "NS",
+            "SOA",
+            "NSEC3PARAM",
+            "RRSIG"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.4",
+      "title": "Wildcard Expansion",
+      "rcode": 0,
+      "qname": "a.z.w.example.",
+      "qtype": "MX",
+      "answer": [
+        {
+          "owner": "a.z.w.example.",
+          "type": "MX",
+          "fields": [
+            "1",
+            "ai.example."
+          ]
+        }
+      ],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns1.example."
+          ]
+        },
+        {
+          "owner": "example.",
+          "type": "NS",
+          "fields": [
+            "ns2.example."
+          ]
+        },
+        {
+          "owner": "q04jkcevqvmu85r014c7dkba38o0ji5r.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "r53bq7cc2uvmubfu5ocmm6pers9tk9en",
+            "A",
+            "RRSIG"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.5",
+      "title": "Wildcard No Data Error",
+      "rcode": 0,
+      "qname": "a.z.w.example.",
+      "qtype": "AAAA",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "k8udemvp1j2f7eg6jebps17vp3n8i58h.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "kohar7mbb8dc2ce8a9qvl8hon4k53uhi"
+          ]
+        },
+        {
+          "owner": "q04jkcevqvmu85r014c7dkba38o0ji5r.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "r53bq7cc2uvmubfu5ocmm6pers9tk9en",
+            "A",
+            "RRSIG"
+          ]
+        },
+        {
+          "owner": "r53bq7cc2uvmubfu5ocmm6pers9tk9en.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "t644ebqk9bibcna874givr6joj62mlhv",
+            "MX",
+            "RRSIG"
+          ]
+        }
+      ]
+    },
+    {
+      "rfc": "5155",
+      "section": "B.6",
+      "title": "DS Child Zone No Data Error",
+      "rcode": 0,
+      "qname": "example.",
+      "qtype": "DS",
+      "answer": [],
+      "authority": [
+        {
+          "owner": "example.",
+          "type": "SOA",
+          "fields": [
+            "ns1.example.",
+            "bugs.x.w.example.",
+            "1",
+            "3600",
+            "300",
+            "3600000",
+            "3600"
+          ]
+        },
+        {
+          "owner": "0p9mhaveqvm6t7vbl5lop2u3t2rp3tom.example.",
+          "type": "NSEC3",
+          "fields": [
+            "1",
+            "1",
+            "12",
+            "aabbccdd",
+            "2t7b4g4vsa5smi47k61mv5bv1a22bojr",
+            "MX",
+            "DNSKEY",
+            "NS",
+            "SOA",
+            "NSEC3PARAM",
+            "RRSIG"
+          ]
+        }
+      ]
+    }
+  ]
+}

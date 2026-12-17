@@ -22,7 +22,9 @@ InModuleScope DnsTools {
 			# The transport returns one marker byte per kind of reply; the parser mock turns the marker into a packet-shaped object.
 			Mock Invoke-DnsUdpQuery {
 				$text = [System.Text.Encoding]::ASCII.GetString($Query)
-				if ($Server -eq '192.0.2.9' -or $text -match 'nsname') { return [byte[]](2) }
+				if ($Server -eq '192.0.2.9') { return [byte[]](5) }
+				if ($Server -eq '192.0.2.7') { return [byte[]](6) }
+				if ($text -match 'nsname') { return [byte[]](2) }
 				if ($text -match 'scalaranswer') { return [byte[]](3) }
 				if ($text -match 'nullauthority') { return [byte[]](4) }
 				return [byte[]](1)
@@ -31,13 +33,18 @@ InModuleScope DnsTools {
 			Mock ConvertFrom-DnsPacket {
 				$answerRecord = [pscustomobject]@{ Type = 1; Name = 'nsname.example.'; RDataObject = [pscustomobject]@{ Address = '192.0.2.7' } }
 				$nsRecord = [pscustomobject]@{ Type = 2; Name = 'example.'; RDataObject = [pscustomobject]@{ NsName = 'nsname.example.' } }
+				$wwwRecord = [pscustomobject]@{ Type = 1; Name = 'www.example.'; RDataObject = [pscustomobject]@{ Address = '192.0.2.6' } }
+				$scalarRecord = [pscustomobject]@{ Type = 1; Name = 'scalaranswer.example.'; RDataObject = [pscustomobject]@{ Address = '192.0.2.7' } }
+				$targetRecord = [pscustomobject]@{ Type = 1; Name = 'target.example.'; RDataObject = [pscustomobject]@{ Address = '192.0.2.8' } }
 				$header = [pscustomobject]@{ Flags = 0x8000 }
 				$question = @([pscustomobject]@{ Name = 'x' })
 				switch ($Packet[0])
 				{
 					1 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = @(); Authority = $nsRecord; Additional = @() } }
 					2 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = $answerRecord; Authority = @(); Additional = @() } }
-					3 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = $answerRecord; Authority = @(); Additional = @() } }
+					3 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = $scalarRecord; Authority = @(); Additional = @() } }
+					5 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = $wwwRecord; Authority = @(); Additional = @() } }
+					6 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = $targetRecord; Authority = @(); Additional = @() } }
 					4 { return [pscustomobject]@{ Header = $header; Questions = $question; Answers = @(); Authority = @(); Additional = @() } }
 				}
 			} -ModuleName DnsTools
@@ -48,7 +55,7 @@ InModuleScope DnsTools {
 			It 'follows a referral that carries ONE NS record and ONE resolved address' {
 				Mock Resolve-NameserverAddress { return '192.0.2.9' } -ModuleName DnsTools
 
-				$result = Resolve-DnsIterative -Name 'www.example.com' -Type 1 -RootServers @('192.0.2.1') -Raw
+				$result = Resolve-DnsIterative -Name 'www.example' -Type 1 -RootServers @('192.0.2.1') -Raw
 
 				$result.Status | Should -Be 'Final'
 				$result.Reason | Should -Match '192\.0\.2\.9'
@@ -78,7 +85,8 @@ InModuleScope DnsTools {
 			It 'resolves through a referral that carries ONE NS record' {
 				$addresses = Resolve-NameserverAddress -nsName 'target.example' -BootstrapServers @('192.0.2.1')
 
-				@($addresses) | Should -Be @('192.0.2.7')
+				# The address of the target itself, asked of the delegated server - not the delegated server's address.
+				@($addresses) | Should -Be @('192.0.2.8')
 				Should -Invoke Write-MyCatchAudit -ModuleName DnsTools -Times 0 -Exactly
 			}
 

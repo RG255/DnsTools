@@ -10,7 +10,7 @@ Describe "Glue Handling" {
 	AfterAll { $env:ProgramData = $script:SavedProgramData }
 
 	It "Prefers glue over NS recursion" {
-		$referral = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/referral-with-glue.bin")
+		$referral = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/test06-tld-referral.bin")
 		$answer = [System.IO.File]::ReadAllBytes("$PSScriptRoot/Fixtures/simple-a-record.bin")
 
 		$script:call = 0

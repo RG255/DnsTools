@@ -25,7 +25,7 @@
 		switch of Windows PowerShell 5.1 is deliberately left alone: it would change every other HTTPS request of the session.
 
 		.OUTPUTS
-		An object of type DnsToolsNative.TlsCertificateCheck.
+		An object of type DnsToolsNative09.TlsCertificateCheck.
 	#>
 	[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
 		Justification = 'Builds and returns an in-memory helper object; New here means constructs a value, not a system-state change.')]
@@ -39,7 +39,8 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
-	if (-not ('DnsToolsNative.TlsCertificateCheck' -as [type]))
+	# The namespace changes whenever the helper's members do: a compiled type cannot be replaced in a running session.
+	if (-not ('DnsToolsNative09.TlsCertificateCheck' -as [type]))
 	{
 		# C# 5 syntax only: Windows PowerShell 5.1 compiles this with the .NET Framework compiler.
 		Add-Type -TypeDefinition @'
@@ -48,7 +49,7 @@ using System.Collections.Generic;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
-namespace DnsToolsNative
+namespace DnsToolsNative09
 {
 	public sealed class TlsCertificateInfo
 	{
@@ -58,6 +59,8 @@ namespace DnsToolsNative
 		public string Protocol;
 		public string RevocationStatus;
 		public string RevocationNote;
+		// Order of the handshake that produced this record, so a caller can tell a new one from a kept one.
+		public long Sequence;
 	}
 
 	public sealed class TlsCertificateCheck
@@ -66,6 +69,7 @@ namespace DnsToolsNative
 		public TlsCertificateInfo Last;
 		public string FailureReason;
 		private readonly object sync = new object();
+		private long sequence;
 		private readonly Dictionary<string, TlsCertificateInfo> byHost = new Dictionary<string, TlsCertificateInfo>(StringComparer.OrdinalIgnoreCase);
 
 		public RemoteCertificateValidationCallback SslCallback
@@ -179,6 +183,7 @@ namespace DnsToolsNative
 				if (status == "Rejected") { info.RevocationNote = "certificate not accepted: " + errors.ToString(); }
 				lock (sync)
 				{
+					info.Sequence = ++sequence;
 					Last = info;
 					if (key != null && key.Length > 0) { byHost[key] = info; }
 					FailureReason = accept ? null : info.RevocationNote;
@@ -189,7 +194,13 @@ namespace DnsToolsNative
 			{
 				info.RevocationStatus = "Rejected";
 				info.RevocationNote = "certificate check failed: " + ex.Message;
-				lock (sync) { Last = info; FailureReason = info.RevocationNote; }
+				lock (sync)
+				{
+					info.Sequence = ++sequence;
+					Last = info;
+					if (key != null && key.Length > 0) { byHost[key] = info; }
+					FailureReason = info.RevocationNote;
+				}
 				return false;
 			}
 			finally
@@ -208,16 +219,16 @@ namespace DnsToolsNative
 			}
 		}
 
-		public void Reset()
+		public long Sequence
 		{
-			lock (sync) { Last = null; FailureReason = null; }
+			get { lock (sync) { return sequence; } }
 		}
 	}
 }
 '@
 	}
 
-	$check = New-Object -TypeName DnsToolsNative.TlsCertificateCheck
+	$check = New-Object -TypeName DnsToolsNative09.TlsCertificateCheck
 
 	if ($null -ne $HttpHandler)
 	{

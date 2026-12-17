@@ -175,11 +175,11 @@ InModuleScope DnsTools {
 				(Test-DnssecResponseSignature -Answers @($a, $ed448, $good)).Status | Should -Be 'Secure'
 			}
 
-			It "is Insecure, not Bogus, when the only signature uses an algorithm this module cannot verify" {
+			It "is Bogus when the only signature names an algorithm this module cannot verify and the zone has a usable key" {
 				$a = Get-ARr 'www.example.com'
 				$now = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 				$ed448 = [DnsResourceRecord]::new('www.example.com', 46, 1, 300, [byte[]]@(), [DnsRrsigRecord]::new(1, 16, 3, 300, ($now + 3600), ($now - 3600), 999, 'example.com', [byte[]](1..114)))
-				(Test-DnssecResponseSignature -Answers @($a, $ed448)).Status | Should -Be 'Insecure'
+				(Test-DnssecResponseSignature -Answers @($a, $ed448)).Status | Should -Be 'Bogus'
 			}
 
 			It "is Bogus when the only signature is wrong for a supported algorithm" {

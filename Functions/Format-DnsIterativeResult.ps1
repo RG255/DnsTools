@@ -126,7 +126,7 @@
 				}
 			}
 
-			$result = [PSCustomObject]@{
+			$formatted = [PSCustomObject]@{
 				QueryName       = $QueryName
 				QueryType       = $QueryType
 				Status          = 'Success'
@@ -144,15 +144,15 @@
 
 			# Add EDNS info if present
 			if ($ednsInfo) {
-				$result | Add-Member -NotePropertyName 'EDNS' -NotePropertyValue $ednsInfo -Force
+				$formatted | Add-Member -NotePropertyName 'EDNS' -NotePropertyValue $ednsInfo -Force
 			}
 
 			# DoT / DoH: the server certificate (Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote).
 			if ($Result.PSObject.Properties['Tls']) {
-				$result | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $Result.Tls -Force
+				$formatted | Add-Member -NotePropertyName 'Tls' -NotePropertyValue $Result.Tls -Force
 			}
 
-			return $result
+			return $formatted
 		}
 		else {
 			# Failed or bailed out

@@ -559,7 +559,7 @@ InModuleScope DnsTools {
 				$accept = $false
 				$flags = [System.Security.Cryptography.X509Certificates.X509ChainStatusFlags[]]@($Statuses | ForEach-Object { [System.Enum]::Parse([System.Security.Cryptography.X509Certificates.X509ChainStatusFlags], $_) })
 				$e = [System.Enum]::Parse([System.Net.Security.SslPolicyErrors], $Errors)
-				$status = [DnsToolsNative.TlsCertificateCheck]::Evaluate($e, $flags, $FailOnUnknown, [ref]$accept)
+				$status = [DnsToolsNative09.TlsCertificateCheck]::Evaluate($e, $flags, $FailOnUnknown, [ref]$accept)
 				[pscustomobject]@{ Status = $status; Accept = $accept }
 			}
 			$null = New-DnsTlsCertificateCheck
@@ -706,6 +706,9 @@ public class DohSlowHandler : HttpMessageHandler
 			$script:slow = New-Object -TypeName DohSlowHandler
 			[DnsDohClient]::SharedCheck = $null
 			[DnsDohClient]::SharedClient = New-Object -TypeName System.Net.Http.HttpClient -ArgumentList $script:slow
+			# The strict pool is stubbed too: left empty it would make a real client.
+			[DnsDohClient]::StrictCheck = $null
+			[DnsDohClient]::StrictClient = [DnsDohClient]::SharedClient
 			$script:slowClientTimeout = ([DnsDohClient]::SharedClient).Timeout
 			$script:query = [DnsPacket]::new()
 			$script:query.Header = [DnsHeader]::new(4321, 0x0100, 1, 0, 0, 0)
@@ -715,6 +718,8 @@ public class DohSlowHandler : HttpMessageHandler
 		AfterAll {
 			[DnsDohClient]::SharedClient = $null
 			[DnsDohClient]::SharedCheck = $null
+			[DnsDohClient]::StrictClient = $null
+			[DnsDohClient]::StrictCheck = $null
 		}
 
 		BeforeEach {
@@ -748,7 +753,7 @@ public class DohSlowHandler : HttpMessageHandler
 
 		It "reports the server certificate and flags an unknown revocation status; the strict switch refuses it" {
 			$check = New-DnsTlsCertificateCheck
-			$info = New-Object -TypeName DnsToolsNative.TlsCertificateInfo
+			$info = New-Object -TypeName DnsToolsNative09.TlsCertificateInfo
 			$info.Subject = 'CN=doh.example'
 			$info.Issuer = 'CN=Test Issuer'
 			$info.NotAfter = [DateTime]::Now.AddDays(10)
@@ -757,6 +762,7 @@ public class DohSlowHandler : HttpMessageHandler
 			$field = $check.GetType().GetField('byHost', [System.Reflection.BindingFlags]'NonPublic,Instance')
 			$field.GetValue($check)['doh.example'] = $info
 			[DnsDohClient]::SharedCheck = $check
+			[DnsDohClient]::StrictCheck = $check
 			try
 			{
 				$lenient = [DnsDohClient]::new('https://doh.example/dns-query')
@@ -768,7 +774,11 @@ public class DohSlowHandler : HttpMessageHandler
 				{ $strict.Query($script:query) } | Should -Throw '*revocation status could not be determined*'
 				$strict.TlsInfo.Issuer | Should -Be 'CN=Test Issuer'
 			}
-			finally { [DnsDohClient]::SharedCheck = $null }
+			finally
+			{
+				[DnsDohClient]::SharedCheck = $null
+				[DnsDohClient]::StrictCheck = $null
+			}
 		}
 
 		It "Resolve-DnsClientError digs the useful text out of an AggregateException" {

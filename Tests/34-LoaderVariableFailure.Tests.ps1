@@ -14,7 +14,7 @@ Describe 'DnsTools loader - variable creation failure' {
 
 		function script:New-Fixture {
 			param([string]$Name, [switch]$BreakVariable, [switch]$InfoOn)
-			$dest = Join-Path -Path $TestDrive -ChildPath ('{0}\DnsTools\0.8' -f $Name)
+			$dest = Join-Path -Path $TestDrive -ChildPath ('{0}\DnsTools\{1}' -f $Name, (Import-PowerShellDataFile -Path (Join-Path -Path $script:ModuleRoot -ChildPath 'DnsTools.psd1')).ModuleVersion)
 			$null = New-Item -Path $dest -ItemType Directory -Force
 			Get-ChildItem -LiteralPath $script:ModuleRoot -Force | Where-Object { $_.Name -notin 'Tests', '.git', '.claude' } |
 				Copy-Item -Destination $dest -Recurse -Force

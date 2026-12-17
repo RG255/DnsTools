@@ -10,32 +10,39 @@
 
         Every outcome, including a caller usage mistake (e.g. omitting -Type), comes back as a
         returned object with a Status property - never a thrown exception - so programmatic callers
-        can always branch on $result.Status without needing try/catch. Status values: Success (a real
-        answer), BailOut (resolution could not complete - see Message/Reason), Indeterminate (DNSSEC
-        validation could not complete), Partial (-DualStack: one of A/AAAA failed or the two could not
-        be merged), InvalidArgument (a caller-usage mistake, such as omitting -Type or specifying both
-        -DoT and -DoH).
+        can always branch on $result.Status without needing try/catch. Status values: Success (an answer,
+        including a definitive NXDOMAIN or NODATA, which has AnswerCount 0 and the response code in RCode),
+        BailOut (resolution could not complete - see Message), Partial (-DualStack: one of A/AAAA failed or
+        the two could not be merged), InvalidArgument (a caller-usage mistake, such as omitting -Type or
+        specifying both -DoT and -DoH). The DNSSEC verdict of -ValidateDnssec is a separate property,
+        DnssecStatus (Secure, Insecure, Unsigned, Indeterminate or Bogus).
 
     .PARAMETER Name
         The fully qualified domain name to resolve. Use this for forward DNS lookups.
 
-    .PARAMETER Address
+    .PARAMETER IPAddr
         The IP address (IPv4 or IPv6) for reverse DNS (PTR) lookup.
         Automatically converts to the appropriate in-addr.arpa or ip6.arpa name.
 
     .PARAMETER Type
-        The DNS record type to query. Not valid with -IPAddr (PTR is automatic).
+        The DNS record type to query: a name (A, AAAA, MX, ...) or a numeric type code. Required with -Name.
+        Not valid with -IPAddr (PTR is automatic) or -DualStack.
+
+    .PARAMETER RootServers
+        Root server addresses to start from. By default the module's root hints are used (loaded on first need;
+        a -DoT or -DoH lookup without -ValidateDnssec does not load them).
 
     .PARAMETER Trace
         Enable verbose trace output for debugging DNS resolution.
 
     .PARAMETER ValidateDnssec
-        Validate DNSSEC signatures on the response if RRSIG records are present.
-        Adds DnssecStatus and DnssecDetails properties to the output.
+        Validate the answer against the IANA root trust anchor (DS and DNSKEY chain, RRSIG, and signed denial of
+        existence). Adds DnssecStatus (Secure, Insecure, Unsigned, Indeterminate or Bogus) and DnssecDetails
+        properties to the output, plus DnskeyRecords and DsRecords when keys were involved.
 
     .PARAMETER DualStack
         Query for both A and AAAA records and merge the results.
-        The -Type parameter is ignored when this switch is used.
+        Replaces -Type: the two cannot be used together.
 
     .PARAMETER DoT
         DNS-over-TLS server address. Queries use TLS instead of iterative UDP resolution.
@@ -48,6 +55,13 @@
         The DoH server performs recursive resolution on your behalf.
         Must be an HTTPS URL.
         Examples: "https://dns.google/dns-query", "https://1.1.1.1/dns-query"
+
+    .PARAMETER DoHTimeoutSeconds
+        DoH only: how many seconds each request may take, 1 to 300 (default 10). Applied to every request separately.
+
+    .PARAMETER RequireRevocationStatus
+        DoT / DoH: also refuse a server certificate whose revocation status cannot be determined. A revoked
+        certificate is always refused.
 
     .EXAMPLE
         Resolve-DnsIterative -Name cloudflare.com -Type A
@@ -76,6 +90,11 @@
     .EXAMPLE
         Resolve-DnsIterative -Name example.com -DualStack -DoT "dns.quad9.net:853"
         Resolves both A and AAAA records using DNS-over-TLS via Quad9
+
+    .EXAMPLE
+        $r = Resolve-DnsIterative -Name cloudflare.com -Type A -ValidateDnssec
+        $r.DnssecStatus
+        Validates the answer from the root down; DnssecStatus is Secure for a fully authenticated answer.
     #>
 	[CmdletBinding(DefaultParameterSetName = 'NameSet')]
 	param(
@@ -100,7 +119,8 @@
 		[Parameter(ParameterSetName = 'NameSet')]
 		$Type,
 
-		[string[]]$RootServers = (Get-DnsRootServerAddress),
+		# No default: the root hints are loaded below, and only for a call that uses them.
+		[string[]]$RootServers,
 
 		[switch]$Trace,
 
@@ -365,6 +385,11 @@
 		$TypeDisplay = Format-DnsTypeName -Type $TypeCode
 	}
 
+	# Iterative resolution and DNSSEC validation start from the root; a DoT / DoH query without validation does not.
+	if (-not $RootServers -and (-not ($DoT -or $DoH) -or $ValidateDnssec)) {
+		$RootServers = @(Get-DnsRootServerAddress)
+	}
+
 	# Helper to return result with optional formatting
 	function ReturnResult {
 		param($RawResult)
@@ -544,6 +569,12 @@
 	# Randomize server order for load distribution, then deduplicate
 	$currentServers = $RootServers | Sort-Object { Get-Random } | Select-Object -Unique
 	$visitedServerSets = New-Object System.Collections.Generic.HashSet[string]
+	# The zone the current servers were reached for; referrals and answer data are judged against it.
+	$currentZone = ''
+	# Shared by all nameserver lookups of this resolution.
+	$queryBudget = @{ Queries = 100 }
+	# The delegation being followed, for trying further nameserver names when its servers all fail.
+	$delegation = $null
 
 	$maxIterations = 40
 	$iteration = 0
@@ -560,6 +591,8 @@
 	while ($iteration++ -lt $maxIterations)
 	{
 		$setKey = ($currentServers -join ',')
+		if ($currentZone)
+		{$setKey = '{0} {1}' -f $currentZone, $setKey}
 		if ($visitedServerSets.Contains($setKey)) {
 			$reason = "Server-set cycle detected: $setKey"
 			if ($lastServerError) { $reason += " (last error: $lastServerError)" }
@@ -571,6 +604,7 @@
 		}
 		[void]$visitedServerSets.Add($setKey)
 
+		$moved = $false
 		foreach ($server in @(Get-DnsServerOrder -Server $currentServers))
 		{
 			try
@@ -585,12 +619,38 @@
 				{Write-MyFunctionTrace -Detail ('Query:[{0} {1}] Server:[{2}] Reply:[rcode={3} answers={4} authority={5} additional={6}]' -f $fqdn, $TypeDisplay, $server, ($resp.Header.Flags -band 0x000F), @($resp.Answers).Count, @($resp.Authority).Count, @($resp.Additional).Count)}
 
 				if ($resp.Answers -and @($resp.Answers).Count -gt 0) {
-					# Check if we got a CNAME but wanted a different record type
-					$cnameRecords = @($resp.Answers | Where-Object { $_.Type -eq 5 })
-					$requestedTypeRecords = @($resp.Answers | Where-Object { $_.Type -eq $TypeCode })
+					# Only records this server is entitled to give for the name are kept (see Select-DnsAnswer).
+					$selection = Select-DnsAnswer -Answers @($resp.Answers) -QueryName $fqdn -Type $TypeCode -Zone $currentZone
+					# Refilled in place: Windows PowerShell 5.1 cannot assign an object array to the packet's typed list.
+					$list = $resp.Answers
+					if ($list -is [System.Collections.IList] -and -not $list.IsFixedSize) {
+						$list.Clear()
+						foreach ($rr in $selection.Records)
+						{$null = $list.Add($rr)}
+					}
+					else
+					{$resp.Answers = $selection.Records}
 
-					# If we got what we asked for, or if we asked for CNAME, return immediately
-					if ($requestedTypeRecords.Count -gt 0 -or $TypeCode -eq 5) {
+					if ($selection.Records.Count -gt 0) {
+						$cnameRecords = @($selection.Records | Where-Object { $_.Type -eq 5 })
+
+						# A CNAME without data for its target: resolve the target and join the two answers.
+						if (-not $selection.HasData -and $cnameRecords.Count -gt 0 -and $TypeCode -notin @(43, 46, 47, 48, 50)) {
+							Write-Verbose -Message "Following CNAME: $fqdn -> $($selection.FinalName)"
+
+							$cnameResult = Resolve-DnsIterative -name $selection.FinalName -type $TypeCode -RootServers $RootServers -Trace:$Trace -UseGlueOnly:$UseGlueOnly -Depth ($Depth + 1) -Raw
+
+							if ($cnameResult.Status -eq 'Final') {
+								# Combine the CNAME chain with the final answer
+								$combinedAnswers = @($selection.Records) + @($cnameResult.Response.Answers)
+								$cnameResult.Response.Answers = $combinedAnswers
+								$cnameResult.Reason = "CNAME chain resolved via $server"
+							}
+
+							$rawResult = $cnameResult
+							return (ReturnResult -RawResult $rawResult)
+						}
+
 						$rawResult = [pscustomobject]@{
 							Status   = 'Final'
 							Response = $resp
@@ -599,39 +659,12 @@
 						return (ReturnResult -RawResult $rawResult)
 					}
 
-					# If we got a CNAME but wanted A/AAAA, follow the CNAME chain
-					if ($cnameRecords.Count -gt 0 -and $TypeCode -ne 5 -and $TypeCode -notin @(43, 46, 47, 48, 50)) {
-						$cnameTarget = $cnameRecords[0].RDataObject.Target
-						Write-Verbose -Message "Following CNAME: $fqdn -> $cnameTarget"
-
-						# Recursively resolve the CNAME target
-						$cnameResult = Resolve-DnsIterative -name $cnameTarget -type $TypeCode -RootServers $RootServers -Trace:$Trace -UseGlueOnly:$UseGlueOnly -Depth ($Depth + 1) -Raw
-
-						if ($cnameResult.Status -eq 'Final') {
-							# Combine the CNAME chain with the final answer
-							$combinedAnswers = @($resp.Answers) + @($cnameResult.Response.Answers)
-							$cnameResult.Response.Answers = $combinedAnswers
-							$cnameResult.Reason = "CNAME chain resolved via $server"
-						}
-
-						$rawResult = $cnameResult
-						return (ReturnResult -RawResult $rawResult)
-					}
-
-					# For other types, return what we got
-					$rawResult = [pscustomobject]@{
-						Status   = 'Final'
-						Response = $resp
-						Reason   = "Answer found from $server"
-					}
-					return (ReturnResult -RawResult $rawResult)
+					$lastServerError = "the answer section held nothing for $fqdn (from $server)"
 				}
 
 				# 0.8: an answer with no records is not always a referral. Two shapes end the resolution:
-				#   - a definitive negative: RCODE 3 (NXDOMAIN), or NOERROR with an SOA in Authority and no NS
-				#     referral (NODATA - the name exists, not this type). Before 0.8 these matched no branch, the
-				#     server set repeated, and the function bailed out with "Server-set cycle detected", so
-				#     "no such name" and "no DS" were reported as failures.
+				#   - a definitive negative: RCODE 3 (NXDOMAIN), or NOERROR with an SOA in Authority and no referral
+				#     (NODATA - the name exists, not this type);
 				#   - a server fault (SERVFAIL / REFUSED / FORMERR / NOTIMP): this server cannot answer, try
 				#     the next one rather than treat the reply as an answer.
 				$rcode = [int]($resp.Header.Flags -band 0x000F)
@@ -642,7 +675,9 @@
 					Write-Verbose -Message "Resolve-DnsIterative: $lastServerError - trying next server"
 					continue
 				}
-				if ($rcode -eq 3 -or ($authSoa.Count -gt 0 -and $authNs.Count -eq 0)) {
+				# Only a referral that moves down towards the name is followed.
+				$referral = Select-DnsReferral -Response $resp -QueryName $fqdn -Zone $currentZone
+				if ($rcode -eq 3 -or ($authSoa.Count -gt 0 -and $null -eq $referral)) {
 					$negative = if ($rcode -eq 3) { 'NXDOMAIN' } else { 'NODATA' }
 					$rawResult = [pscustomobject]@{
 						Status   = 'Final'
@@ -653,58 +688,29 @@
 					return (ReturnResult -RawResult $rawResult)
 				}
 
-				# Glue
-				# 0.8: only glue for a nameserver the referral actually names. Any A/AAAA in Additional used to be
-				# accepted as the next server, so a hostile or compromised server could steer resolution to an
-				# address of its choosing by stuffing the Additional section.
-				$referredNs = @($resp.Authority | Where-Object { $_.Type -eq 2 -and $_.RDataObject } | ForEach-Object { $_.RDataObject.NsName.TrimEnd('.').ToLower() })
-				$glue = @($resp.Additional | Where-Object { $_.Type -in 1,28 -and $referredNs -contains $_.Name.TrimEnd('.').ToLower() })
-				if ($glue.Count -gt 0) {
-					$glueAddrs = @($glue |
-							ForEach-Object {
-								if ($_.RDataObject -and $_.RDataObject.Address) {
-									$_.RDataObject.Address
-								}
-							} |
-							Where-Object { $_ } |
-							Sort-Object -Unique)
-
-					if ($glueAddrs.Count -gt 0) {
-						$currentServers = $glueAddrs
-						break
-					}
+				if ($null -eq $referral) {
+					if ($authNs.Count -gt 0)
+					{$lastServerError = "referral does not lead from '$currentZone' towards $fqdn (from $server)"}
+					continue
 				}
 
-				# NS referrals
-				$nsRecords = @($resp.Authority | Where-Object { $_.Type -eq 2 })
-				if ($nsRecords.Count -gt 0) {
+				# In-domain or sibling glue; else resolve some of the nameserver names; other glue only when none resolves.
+				$nextServers = @($referral.Glue)
+				$nsState = @{ Seen = New-Object -TypeName 'System.Collections.Generic.HashSet[string]' }
+				foreach ($address in $nextServers)
+				{$null = $nsState.Seen.Add($address)}
+				if ($nextServers.Count -eq 0) {
+					$nextServers = @(Resolve-DnsNameserverSet -NsNames $referral.NsNames -BootstrapServers $RootServers -Budget $queryBudget -State $nsState -UseGlueOnly:$UseGlueOnly -Trace:$Trace)
+				}
+				if ($nextServers.Count -eq 0)
+				{$nextServers = @($referral.OtherGlue)}
 
-					$nsNames = @($nsRecords |
-							ForEach-Object {
-								if ($_.RDataObject -and $_.RDataObject.NsName) {
-									$_.RDataObject.NsName
-								}
-							} |
-							Where-Object { $_ } |
-							Sort-Object -Unique)
-
-					if ($nsNames.Count -gt 0) {
-
-						$resolved = foreach ($nsName in $nsNames) {
-							Resolve-NameserverAddress `
-								-nsName $nsName `
-								-BootstrapServers $RootServers `
-								-UseGlueOnly:$UseGlueOnly `
-								-Trace:$Trace
-						}
-
-						$resolved = @($resolved | Where-Object { $_ } | Sort-Object -Unique)
-
-						if ($resolved.Count -gt 0) {
-							$currentServers = $resolved
-							break
-						}
-					}
+				if ($nextServers.Count -gt 0) {
+					$currentServers = $nextServers
+					$currentZone = $referral.Zone
+					$delegation = @{ NsNames = $referral.NsNames; State = $nsState }
+					$moved = $true
+					break
 				}
 			}
 			catch {
@@ -719,6 +725,13 @@
 				Write-Verbose -Message ('Resolve-DnsIterative: server query failed, trying next: {0}' -f $_.Exception.Message)
 				Write-MyCatchAudit -Source 'Resolve-DnsIterative: one nameserver in the candidate set failed to query - trying the next one is correct, but this leaves a trail for the every-server-fails case' -ErrorRecord $_
 			}
+		}
+
+		# Every server failed: try the delegation's remaining nameserver names.
+		if (-not $moved -and $null -ne $delegation) {
+			$more = @(Resolve-DnsNameserverSet -NsNames $delegation.NsNames -BootstrapServers $RootServers -Budget $queryBudget -State $delegation.State -UseGlueOnly:$UseGlueOnly -Trace:$Trace)
+			if ($more.Count -gt 0)
+			{$currentServers = $more}
 		}
 	}
 
