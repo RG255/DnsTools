@@ -29,6 +29,10 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
+	# Not an NSEC3 resource record: covers nothing.
+	if ($null -eq $Record -or $null -eq $Record.PSObject.Properties['RDataObject'] -or $Record.RDataObject -isnot [DnsNsec3Record])
+	{return $false}
+
 	# Hex strings of different lengths do not order like the numbers they stand for: cover nothing.
 	if (@($Record.RDataObject.OwnerHash).Count -ne @($Record.RDataObject.NextHash).Count -or @($Record.RDataObject.OwnerHash).Count -ne $Hash.Length)
 	{return $false}

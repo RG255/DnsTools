@@ -61,7 +61,8 @@
 
     .PARAMETER RequireRevocationStatus
         DoT / DoH: also refuse a server certificate whose revocation status cannot be determined. A revoked
-        certificate is always refused.
+        certificate is always refused. For DoH the query also fails (unsupported platform) when the module cannot attach
+        its certificate check to the connection.
 
     .EXAMPLE
         Resolve-DnsIterative -Name cloudflare.com -Type A

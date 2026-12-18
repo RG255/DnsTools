@@ -1,5 +1,17 @@
 ﻿# DnsTools Changelog
 
+## v0.9.4
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.4). Follow-up to a third external static review of v0.9.3.
+
+### Fixes
+- `Test-DnssecNsec3Nodata` and `Test-DnssecNsec3Nxdomain` answer "not proven" with a reason when the record list holds a null entry or anything that is not an NSEC3 record, instead of failing on a missing property. `Test-DnssecNsec3Span` covers nothing for an object that is not an NSEC3 resource record. The closest-encloser and next-closer finders already ignored such entries. None of these helpers is reachable with such input from the resolver.
+
+### Tests
+- The NXDOMAIN parameter-mismatch matrix now has algorithm, iteration-count and salt cases (covering record and closest-encloser record), each with a positive control, matching the NODATA matrix.
+- Opt-in manual live check `Tests\Live\Test-RevokedCertificate.ps1` (not a Pester test; run it by hand with `powershell.exe` or `pwsh.exe`). It requests the public revoked-certificate test site through DnsTools' certificate check in strict and lenient mode, expects a refusal recorded as Revoked, and runs a positive control against a good public host. Unreachable hosts or an inconclusive refusal are reported SKIPPED (exit 2), never PASS. The Unknown outcome stays covered by the classifier tests only.
+- Null, wrong-type and property-less entries are tested for the NSEC3 helpers, DS absence and the wildcard proof.
+
 ## v0.9.3
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.3). Follow-up to a second external static review of v0.9.2.

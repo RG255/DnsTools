@@ -50,6 +50,13 @@
 	# Every record must carry the parameters the caller names: a proof never mixes parameter sets.
 	foreach ($candidate in @($Nsec3Records))
 	{
+		if ($candidate -isnot [DnsNsec3Record])
+		{
+			return [pscustomobject]@{
+				Nxdomain = $false
+				Reason   = 'The record list holds an entry that is not an NSEC3 record'
+			}
+		}
 		if ([int]$candidate.HashAlgorithm -ne $HashAlgorithm -or [int]$candidate.Iterations -ne $Iterations -or [BitConverter]::ToString([byte[]]@($candidate.Salt)) -ne [BitConverter]::ToString([byte[]]@($salt)))
 		{
 			return [pscustomobject]@{

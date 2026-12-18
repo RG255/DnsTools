@@ -348,7 +348,13 @@ written; add `-RequireRevocationStatus` to refuse such connections instead (it a
 itself for the DoH connection (the process-wide .NET `ServicePointManager.CheckCertificateRevocationList` setting is left alone,
 because it would change every other HTTPS request in the session); on PowerShell 7 the same check runs through the HTTP handler's
 certificate callback. If a platform's HTTP handler cannot take a certificate callback, DoH still validates the certificate normally but
-does not check revocation, and the module says so in the catch audit.
+does not check revocation, and the module says so in the catch audit (with `-RequireRevocationStatus` the DoH query fails instead).
+A certificate that is refused for another reason (untrusted, wrong name, expired) is recorded as `Rejected`, not `Revoked`.
+
+An optional manual check of the revoked-certificate path is shipped as `Tests\Live\Test-RevokedCertificate.ps1` (run it by hand with
+`powershell.exe` or `pwsh.exe`; it needs outbound HTTPS and is not part of the automated tests). It reports PASS, FAIL or SKIPPED for
+each check and exits 0, 1 or 2. It depends on a public test site that serves a revoked certificate; while that site's own certificate
+is expired the revoked checks report SKIPPED (the connection is still refused, as `Rejected`).
 
 ### Standard Output Properties
 
@@ -586,6 +592,8 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.4**: NSEC3 helper functions answer "not proven" for malformed input entries, NXDOMAIN parameter-mismatch tests completed, and the optional `Tests\Live\Test-RevokedCertificate.ps1` check was added. See CHANGELOG.md.
+- **0.9.3**: standalone NSEC3 NODATA / NXDOMAIN helpers refuse records whose hash parameters differ from the ones passed in; more tests (malformed NSEC3 data, certificate-check outcomes). See CHANGELOG.md.
 - **0.9.2**: NSEC3 proofs for DS absence and wildcards no longer mix records from different hash-parameter sets, strict DoH (`-RequireRevocationStatus`) fails closed if the certificate check cannot be attached, and malformed NSEC3 records (reserved flags, wrong hash length, bad type bitmap) are rejected. See CHANGELOG.md.
 - **0.9.1**: DoH certificate revocation checking, `-RequireRevocationStatus` and the DoH `Tls` details now work (in 0.9.0 the certificate callback could not be attached, so DoH checked no revocation). See CHANGELOG.md.
 - **0.9**: security hardening. A forged signature of an unsupported algorithm or key size can no longer turn a signed zone's answer into `Insecure`; referrals, answer records and glue are checked against the zone of the server that sent them; record data is parsed strictly within its declared length; the trust anchor file is replaced only after the new one is checked; DoH certificate policy and results are kept per request; DoT / DoH lookups no longer load the root server list; denial proofs reject delegation and DNAME closest enclosers, unsigned answers are checked for every owner name, and compression pointers and nameserver lookups are bounded (further nameserver names are tried when the first servers all fail); an answer without signatures is `Unsigned` only when proven, otherwise `Indeterminate`. See CHANGELOG.md.
