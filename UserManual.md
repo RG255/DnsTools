@@ -353,8 +353,8 @@ A certificate that is refused for another reason (untrusted, wrong name, expired
 
 An optional manual check of the revoked-certificate path is shipped as `Tests\Live\Test-RevokedCertificate.ps1` (run it by hand with
 `powershell.exe` or `pwsh.exe`; it needs outbound HTTPS and is not part of the automated tests). It reports PASS, FAIL or SKIPPED for
-each check and exits 0, 1 or 2. It depends on a public test site that serves a revoked certificate; while that site's own certificate
-is expired the revoked checks report SKIPPED (the connection is still refused, as `Rejected`).
+each check and exits 0, 1 or 2. It depends on public test sites that serve a revoked certificate (several by default; use `-RevokedHost` to name
+others); while a site's own certificate is expired the checks for that site report SKIPPED (the connection is still refused, as `Rejected`).
 
 ### Standard Output Properties
 

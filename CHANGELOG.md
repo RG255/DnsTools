@@ -1,5 +1,10 @@
 ﻿# DnsTools Changelog
 
+## v0.9.5
+
+### Tests
+- `Tests\Live\Test-RevokedCertificate.ps1`: `-RevokedHost` now takes several hosts (default: `revoked.badssl.com`, the DigiCert G5 chain-demo revoked host and `revoked.grc.com`); each is checked in strict and lenient mode. An expired or unreachable site is still SKIPPED. Run against the first two on 2026-12-18, both Windows PowerShell 5.1 and PowerShell 7 recorded Revoked and refused the connection in both modes (the GRC site's certificate had expired).
+
 ## v0.9.4
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.4). Follow-up to a third external static review of v0.9.3.

@@ -835,6 +835,9 @@ public class DohSlowHandler : HttpMessageHandler
 
 		It "falls back to the shipped baseline when the fetch fails, and does not retry in the same session" {
 			Mock Invoke-WebRequest { throw 'offline' }
+			# The baseline file is per machine (written by Pre-Deploy), so the test supplies its own instead of needing it.
+			Mock Test-Path { $true } -ParameterFilter { $LiteralPath -like '*Helpers*RootHints-Cache.xml' }
+			Mock Import-Clixml { [pscustomobject]@{ RootServerAddresses = @('192.0.2.9'); RootServers = @() } } -ParameterFilter { $LiteralPath -like '*Helpers*RootHints-Cache.xml' }
 			$first = @(Get-DnsRootServerAddress)
 			$first.Count | Should -BeGreaterThan 0
 			Should -Invoke Invoke-WebRequest -Times 1 -Exactly

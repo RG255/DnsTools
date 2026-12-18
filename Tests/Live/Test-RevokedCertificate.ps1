@@ -7,12 +7,14 @@
 	path per host, prints no headers and no response bodies, and sends nothing of the user's.
 
 	Checks (each prints PASS, FAIL or SKIPPED):
-	1. Strict mode (FailOnUnknownRevocation = $true) against the public revoked-certificate test site: the request is refused and
+	1. Strict mode (FailOnUnknownRevocation = $true) against each public revoked-certificate test site: the request is refused and
 	   the check recorded Revoked.
-	2. Lenient mode against the same site: a revoked certificate is refused as well, and the check recorded Revoked.
+	2. Lenient mode against the same sites: a revoked certificate is refused as well, and the check recorded Revoked.
 	3. Positive control against a normal public HTTPS host: the check recorded Good, so a network fault is not mistaken for a pass.
 
-	If the test site or the control host cannot be reached (DNS or TCP failure, no TLS handshake recorded) the affected checks are
+	A site whose certificate has expired (GRC's did on 2026-10-19) or that is unreachable is SKIPPED, never PASS and never FAIL. A site counts as proof only when it is in date and the check recorded Revoked.
+
+	If a test site or the control host cannot be reached (DNS or TCP failure, no TLS handshake recorded) the affected checks are
 	SKIPPED / UNREACHABLE, never PASS. The Unknown outcome (revocation responder unreachable) is not exercised here: it is covered
 	by the hand-built classifier tests only.
 
@@ -22,7 +24,7 @@
 	Path of the DnsTools manifest to import. Default: the manifest of the module folder this script sits in.
 
 	.PARAMETER RevokedHost
-	Host that serves a revoked certificate.
+	One or more hosts that serve a revoked certificate. Default: revoked.badssl.com, the DigiCert chain-demo revoked host and revoked.grc.com.
 
 	.PARAMETER ControlHost
 	Host with a good certificate, for the positive control.
@@ -34,7 +36,7 @@
 [CmdletBinding()]
 param(
 	[string]$ModulePath = '',
-	[string]$RevokedHost = 'revoked.grc.com',
+	[string[]]$RevokedHost = @('revoked.badssl.com', 'digicert-tls-ecc-p384-root-g5-revoked.chain-demos.digicert.com', 'revoked.grc.com'),
 	[string]$ControlHost = 'dns.google'
 )
 
@@ -94,31 +96,34 @@ function Invoke-Probe
 	}
 }
 
-foreach ($strict in $true, $false)
+foreach ($revHost in $RevokedHost)
 {
-	$mode = if ($strict) { 'strict' } else { 'lenient' }
-	$name = "revoked certificate refused ($mode)"
-	try
+	foreach ($strict in $true, $false)
 	{
-		$p = Invoke-Probe -HostName $RevokedHost -Strict $strict
-		if (-not $p.Handshake)
-		{Add-Result $name 'SKIPPED' "UNREACHABLE: no TLS handshake with $RevokedHost ($($p.Error))"}
-		elseif ($p.Completed)
-		{Add-Result $name 'FAIL' "the request was ACCEPTED (check recorded '$($p.Status)')"}
-		elseif ($p.Status -eq 'Revoked')
-		{Add-Result $name 'PASS' 'refused, check recorded Revoked'}
-		elseif ($p.Status -eq 'Rejected')
+		$mode = if ($strict) { 'strict' } else { 'lenient' }
+		$name = "revoked certificate refused ($mode) - $revHost"
+		try
 		{
-			# Refused for another reason (for example the site's certificate has expired): fail-closed, but it proves nothing about Revoked.
-			$expiry = ''
-			if ($p.NotAfter -lt (Get-Date)) { $expiry = "; the certificate expired on $($p.NotAfter.ToString('yyyy-MM-dd')), so the site is not serving a revoked in-date certificate" }
-			Add-Result $name 'SKIPPED' "INCONCLUSIVE: refused but recorded Rejected, not Revoked ($($p.Note))$expiry"
+			$p = Invoke-Probe -HostName $revHost -Strict $strict
+			if (-not $p.Handshake)
+			{Add-Result $name 'SKIPPED' "UNREACHABLE: no TLS handshake with $revHost ($($p.Error))"}
+			elseif ($p.Completed)
+			{Add-Result $name 'FAIL' "the request was ACCEPTED (check recorded '$($p.Status)')"}
+			elseif ($p.Status -eq 'Revoked')
+			{Add-Result $name 'PASS' 'refused, check recorded Revoked'}
+			elseif ($p.Status -eq 'Rejected')
+			{
+				# Refused for another reason (for example the site's certificate has expired): fail-closed, but it proves nothing about Revoked.
+				$expiry = ''
+				if ($p.NotAfter -lt (Get-Date)) { $expiry = "; the certificate expired on $($p.NotAfter.ToString('yyyy-MM-dd')), so the site is not serving a revoked in-date certificate" }
+				Add-Result $name 'SKIPPED' "INCONCLUSIVE: refused but recorded Rejected, not Revoked ($($p.Note))$expiry"
+			}
+			else
+			{Add-Result $name 'FAIL' "refused, but the check recorded '$($p.Status)' ($($p.Note)) instead of Revoked"}
 		}
-		else
-		{Add-Result $name 'FAIL' "refused, but the check recorded '$($p.Status)' ($($p.Note)) instead of Revoked"}
+		catch
+		{Add-Result $name 'FAIL' "unexpected error: $($_.Exception.Message)"}
 	}
-	catch
-	{Add-Result $name 'FAIL' "unexpected error: $($_.Exception.Message)"}
 }
 
 try
