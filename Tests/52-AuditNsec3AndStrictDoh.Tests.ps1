@@ -105,9 +105,6 @@ InModuleScope DnsTools {
 			$script:query = [DnsPacket]::new()
 			$script:query.Header = [DnsHeader]::new(1, 0x0100, 1, 0, 0, 0)
 			$script:query.Questions.Add([DnsQuestion]::new('example.com', 1, 1))
-			$script:helper = (Get-Command -Name New-DnsTlsCertificateCheck -CommandType Function).ScriptBlock
-			# On Windows PowerShell 5.1 a class method does not see a function removed (or mocked) in the module scope, so the
-			# strict test can only force the failure on PowerShell 7.
 		}
 
 		AfterAll {
@@ -119,9 +116,8 @@ InModuleScope DnsTools {
 
 		BeforeEach {
 			Mock Write-MyCatchAudit { }
-			# A Pester mock is not seen by class methods on Windows PowerShell 5.1, so take the helper away instead: the call then fails
-			# with CommandNotFound, which is the same "cannot attach the callback" path.
-			Remove-Item -Path Function:\New-DnsTlsCertificateCheck
+			# The class's test seam (a Pester mock is not seen by class methods on Windows PowerShell 5.1): the factory throws.
+			[DnsDohClient]::CheckFactory = { param($Handler) throw 'no certificate callback on this platform' }
 			[DnsDohClient]::SharedClient = $null
 			[DnsDohClient]::SharedCheck = $null
 			[DnsDohClient]::StrictClient = $null
@@ -129,10 +125,10 @@ InModuleScope DnsTools {
 		}
 
 		AfterEach {
-			Set-Item -Path Function:\New-DnsTlsCertificateCheck -Value $script:helper
+			[DnsDohClient]::CheckFactory = $null
 		}
 
-		It 'fails the query and caches no client in strict mode' -Skip:(-not ($global:PSVersionTable.PSEdition -eq 'Core')) {
+		It 'fails the query and caches no client in strict mode' {
 			$client = [DnsDohClient]::new('https://127.0.0.1:1/dns-query')
 			$client.RequireRevocationStatus = $true
 			$caught = $null

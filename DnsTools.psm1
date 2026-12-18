@@ -1925,6 +1925,10 @@ class DnsDohClient {
 
 	static [object] $PoolLock = [object]::new()
 
+	# Test seam: a script block that takes the handler and returns the certificate check (or throws). $null in production, where
+	# New-DnsTlsCertificateCheck is called. A class method on 5.1 cannot see a function mocked in module scope, hence the member.
+	static [object] $CheckFactory = $null
+
 	DnsDohClient([string]$endpoint)
 	{$this.Endpoint = $endpoint}
 
@@ -1974,7 +1978,10 @@ class DnsDohClient {
 					$check = $null
 					try
 					{
-						$check = New-DnsTlsCertificateCheck -HttpHandler $handler
+						if ($null -ne [DnsDohClient]::CheckFactory)
+						{$check = & ([DnsDohClient]::CheckFactory) $handler}
+						else
+						{$check = New-DnsTlsCertificateCheck -HttpHandler $handler}
 						$check.FailOnUnknownRevocation = $strict
 					}
 					catch

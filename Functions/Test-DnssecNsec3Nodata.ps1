@@ -52,6 +52,18 @@
 		}
 	}
 
+	# Every record must carry the parameters the caller names: a proof never mixes parameter sets.
+	foreach ($candidate in @($Nsec3Records))
+	{
+		if ([int]$candidate.HashAlgorithm -ne $HashAlgorithm -or [int]$candidate.Iterations -ne $Iterations -or [BitConverter]::ToString([byte[]]@($candidate.Salt)) -ne [BitConverter]::ToString([byte[]]@($salt)))
+		{
+			return [pscustomobject]@{
+				Nodata = $false
+				Reason = 'The NSEC3 records use different hash parameters'
+			}
+		}
+	}
+
 	$queryCanon = $QueryName.ToLower().TrimEnd('.')
 
 	# 1. Closest Encloser

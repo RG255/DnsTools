@@ -1,5 +1,17 @@
 ﻿# DnsTools Changelog
 
+## v0.9.3
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.3). Follow-up to a second external static review of v0.9.2.
+
+### Fixes
+- `Test-DnssecNsec3Nodata` and `Test-DnssecNsec3Nxdomain` (the standalone helpers) now refuse NSEC3 records whose hash algorithm, iterations or salt differ from the parameters passed in ("not proven"), instead of passing every record to the closest-encloser and span helpers. The resolver paths never used these helpers; the other proof paths already had this rule.
+
+### Tests
+- Malformed NSEC3 wire data (salt length past the data, missing or truncated hash, truncated bitmap header or data) is covered by explicit rejection tests; an unsupported hash algorithm parses and is refused by the validators.
+- The strict-DoH fail-closed test now runs on Windows PowerShell 5.1 too (the DoH client has an internal test seam for the certificate-check factory; production behaviour is unchanged).
+- The certificate check's Good / Revoked / Unknown / Rejected outcomes are tested without a network by driving its classifier with hand-built chain status lists (a real revoked chain needs a CRL or OCSP responder).
+
 ## v0.9.2
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.2). Three findings of an external static review of v0.9.1, each checked against the code and confirmed.
