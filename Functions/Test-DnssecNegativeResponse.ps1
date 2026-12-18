@@ -215,6 +215,8 @@
 		}
 		$coversHash = {
 			param($Rr, [string]$H)
+			if (@($Rr.RDataObject.OwnerHash).Count -ne @($Rr.RDataObject.NextHash).Count -or ($H.Length + 1) -ne (3 * @($Rr.RDataObject.OwnerHash).Count))
+			{return $false}
 			$a = [BitConverter]::ToString($Rr.RDataObject.OwnerHash)
 			$b = [BitConverter]::ToString($Rr.RDataObject.NextHash)
 			if ([string]::CompareOrdinal($a, $b) -lt 0)

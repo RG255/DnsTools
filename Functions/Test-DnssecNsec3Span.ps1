@@ -29,6 +29,10 @@
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
+	# Hex strings of different lengths do not order like the numbers they stand for: cover nothing.
+	if (@($Record.RDataObject.OwnerHash).Count -ne @($Record.RDataObject.NextHash).Count -or @($Record.RDataObject.OwnerHash).Count -ne $Hash.Length)
+	{return $false}
+
 	$a = [BitConverter]::ToString($Record.RDataObject.OwnerHash)
 	$b = [BitConverter]::ToString($Record.RDataObject.NextHash)
 	$h = [BitConverter]::ToString($Hash)

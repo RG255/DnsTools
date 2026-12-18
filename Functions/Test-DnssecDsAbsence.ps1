@@ -77,6 +77,12 @@
 		$alg = [int]$params.HashAlgorithm
 		$iter = [int]$params.Iterations
 		[byte[]]$salt = @($params.Salt)
+		foreach ($other in $nsec3)
+		{
+			$o = $other.RDataObject
+			if ([int]$o.HashAlgorithm -ne $alg -or [int]$o.Iterations -ne $iter -or [BitConverter]::ToString([byte[]]@($o.Salt)) -ne [BitConverter]::ToString($salt))
+			{return [pscustomobject]@{ Proven = $false; Reason = 'The NSEC3 records in the response use different hash parameters' }}
+		}
 		if ($alg -ne 1)
 		{return [pscustomobject]@{ Proven = $false; Reason = "NSEC3 hash algorithm $alg is not supported" }}
 		if (-not (Test-DnssecNsec3IterationLimit -Iterations $iter))

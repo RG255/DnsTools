@@ -51,7 +51,7 @@ Describe -Name 'NSEC3 Record Parsing and Encoding' -Fixture {
 		$bytes = [byte[]]$rdataList.ToArray()
 
 		$reader = [DnsBinaryReader]::new($bytes)
-		$nsec3 = [DnsNsec3Record]::Parse($reader, $bytes.Length, 'ABC123.example.com')
+		$nsec3 = [DnsNsec3Record]::Parse($reader, $bytes.Length, 'ABCDEFGHIJKLMNOPQRSTUV0123456789.example.com')
 
 		$nsec3.HashAlgorithm | Should -Be 1
 		$nsec3.Flags         | Should -Be 0
@@ -90,7 +90,7 @@ Describe -Name 'NSEC3 Record Parsing and Encoding' -Fixture {
 		$bytes = [byte[]]$rdataList.ToArray()
 
 		$reader = [DnsBinaryReader]::new($bytes)
-		$nsec3 = [DnsNsec3Record]::Parse($reader, $bytes.Length, 'ABC123.example.com')
+		$nsec3 = [DnsNsec3Record]::Parse($reader, $bytes.Length, 'ABCDEFGHIJKLMNOPQRSTUV0123456789.example.com')
 		$out   = $nsec3.ToWire()
 
 		$out | Should -Be $bytes
@@ -115,7 +115,7 @@ Describe -Name 'NSEC3 Record Parsing and Encoding' -Fixture {
 
 		$wire   = $nsec3.ToWire()
 		$reader = [DnsBinaryReader]::new($wire)
-		$parsed = [DnsNsec3Record]::Parse($reader, $wire.Length, 'ABC123.example.com')
+		$parsed = [DnsNsec3Record]::Parse($reader, $wire.Length, 'ABCDEFGHIJKLMNOPQRSTUV0123456789.example.com')
 
 		$parsed.Types | Should -Be @(1,2,6,15)
 	}
@@ -140,7 +140,7 @@ Describe -Name 'NSEC3 Record Parsing and Encoding' -Fixture {
 
 		$wire   = $nsec3.ToWire()
 		$reader = [DnsBinaryReader]::new($wire)
-		$parsed = [DnsNsec3Record]::Parse($reader, $wire.Length, 'ABC123.example.com')
+		$parsed = [DnsNsec3Record]::Parse($reader, $wire.Length, 'ABCDEFGHIJKLMNOPQRSTUV0123456789.example.com')
 
 		$parsed.Types | Should -Be @(1,2,257,300)
 	}

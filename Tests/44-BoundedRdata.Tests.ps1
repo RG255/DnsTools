@@ -77,7 +77,7 @@ InModuleScope DnsTools {
 				$data = [byte[]]@(& $Data)
 				# NSEC3 reads the owner hash from the first label, so it needs a base32hex owner.
 				$owner = 'example.com'
-				if ($Type -eq 50) { $owner = '0123abcd.com' }
+				if ($Type -eq 50) { $owner = '0123456789abcdefghijklmnopqrstuv.com' }
 				$packet = ConvertFrom-DnsPacket -packet (Get-Packet -Type $Type -RData $data -Owner $owner)
 				@($packet.Answers).Count | Should -Be 1
 				@($packet.Answers[0].RawRData).Count | Should -Be $data.Length

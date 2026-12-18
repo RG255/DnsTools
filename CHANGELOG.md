@@ -1,5 +1,17 @@
 ﻿# DnsTools Changelog
 
+## v0.9.2
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.2). Three findings of an external static review of v0.9.1, each checked against the code and confirmed.
+
+### Fixes
+- **NSEC3 records from different hash-parameter sets are no longer combined (DS absence, wildcard proof).** `Test-DnssecDsAbsence` and `Test-DnssecWildcardProof` took the hash algorithm, iterations and salt from the first NSEC3 record but tested every NSEC3 record in the response, so records from different NSEC3 chains could be mixed in one proof. They now refuse a response whose NSEC3 records do not all share one parameter set (the same rule `Test-DnssecNegativeResponse` already applied): the result is "not proven", never a proof across chains.
+- **`-RequireRevocationStatus` over DoH fails closed.** If the certificate callback cannot be attached to the HTTP handler (an unsupported platform), a strict DoH query used to continue without any revocation check. It now disposes the handler, sends no request, caches no client and fails with an "unsupported platform" error naming `-RequireRevocationStatus`. Without `-RequireRevocationStatus` nothing changes: the catch-audit entry is written and the query continues without a revocation check.
+- **Stricter NSEC3 wire validation.** A record is rejected when reserved flag bits are set, when an algorithm-1 (SHA-1) owner or next hash is not 20 octets, when type-bitmap windows are not strictly increasing, or when a window ends in a zero octet. `Test-DnssecNsec3Span` (and the NSEC3 span test in the negative-response validator) treat a span whose hashes differ in length from the tested hash as covering nothing.
+
+### Not changed
+- `DnsPacket.Parse` still ignores octets after the declared sections (tolerant of real-world servers; not a validation gap, because nothing beyond the declared records is ever read).
+
 ## v0.9.1
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.1).

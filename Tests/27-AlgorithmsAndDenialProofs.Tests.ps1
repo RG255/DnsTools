@@ -104,7 +104,7 @@ InModuleScope DnsTools {
 			It "parses an NSEC3 with an empty salt to an empty array, not null" {
 				$rdata = [byte[]]@(1, 0, 0, 0, 0, 20) + [byte[]](1..20) + [byte[]](0, 1, 0x60)
 				$r = [DnsBinaryReader]::new($rdata)
-				$n3 = [DnsNsec3Record]::Parse($r, $rdata.Length, 'AAAAAAAA.example.com')
+				$n3 = [DnsNsec3Record]::Parse($r, $rdata.Length, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.example.com')
 				$null -eq $n3.Salt | Should -BeFalse
 				$n3.Salt.Length | Should -Be 0
 			}

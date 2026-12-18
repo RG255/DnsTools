@@ -85,6 +85,12 @@
 		{return [pscustomobject]@{ Proven = $false; Reason = 'No NSEC/NSEC3 record in the response' }}
 
 		$params = $nsec3[0].RDataObject
+		foreach ($other in $nsec3)
+		{
+			$o = $other.RDataObject
+			if ([int]$o.HashAlgorithm -ne [int]$params.HashAlgorithm -or [int]$o.Iterations -ne [int]$params.Iterations -or [BitConverter]::ToString([byte[]]@($o.Salt)) -ne [BitConverter]::ToString([byte[]]@($params.Salt)))
+			{return [pscustomobject]@{ Proven = $false; Reason = 'The NSEC3 records in the response use different hash parameters' }}
+		}
 		if ([int]$params.HashAlgorithm -ne 1 -or -not (Test-DnssecNsec3IterationLimit -Iterations ([int]$params.Iterations)))
 		{return [pscustomobject]@{ Proven = $false; Reason = 'NSEC3 parameters are not supported' }}
 		[byte[]]$salt = @($params.Salt)

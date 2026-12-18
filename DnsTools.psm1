@@ -1373,14 +1373,29 @@ class DnsNsec3Record {
 		$hashLen  = $r.ReadUInt8()
 		$nxtHash = $r.ReadBytes($hashLen)
 
+		# RFC 5155 section 3.2: only the opt-out bit is defined; SHA-1 hashes are 20 octets, owner and next alike.
+		if (($flgs -band 0xFE) -ne 0)
+		{throw "Invalid NSEC3 flags: reserved bits set (0x$($flgs.ToString('X2')))"}
+		if ($alg -eq 1 -and $nxtHash.Length -ne 20)
+		{throw "Invalid NSEC3 next hash length $($nxtHash.Length): SHA-1 needs 20 octets"}
+		if ($alg -eq 1 -and $oHash.Length -ne 20)
+		{throw "Invalid NSEC3 owner hash length $($oHash.Length): SHA-1 needs 20 octets"}
+
 		$typs = New-Object -TypeName System.Collections.Generic.List[int]
+		$lastBlock = -1
 		while ($r.Position -lt $endPos)
 		{
 			$block = $r.ReadUInt8()
 			$len   = $r.ReadUInt8()
 			if ($len -lt 1 -or $len -gt 32)
 			{throw "Invalid NSEC3 bitmap length: $len"}
+			# RFC 4034 section 4.1.2: windows strictly increasing, no trailing zero octet.
+			if ($block -le $lastBlock)
+			{throw "Invalid NSEC3 bitmap: window $block does not follow window $lastBlock"}
+			$lastBlock = $block
 			$bits  = $r.ReadBytes($len)
+			if ($bits[$bits.Length - 1] -eq 0)
+			{throw 'Invalid NSEC3 bitmap: the last octet of a window is zero'}
 			for ($b = 0; $b -lt $bits.Length; $b++)
 			{
 				for ($bit = 0; $bit -lt 8; $bit++)
@@ -1965,6 +1980,12 @@ class DnsDohClient {
 					catch
 					{
 						Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot take a certificate callback on the HTTP handler - certificate revocation is NOT checked for DoH' -ErrorRecord $_
+						# Strict mode must not fall back to an unchecked connection: drop the handler, send nothing, cache nothing.
+						if ($strict)
+						{
+							$handler.Dispose()
+							throw 'this platform cannot attach the certificate check to the DoH connection, so revocation status cannot be verified and -RequireRevocationStatus is set (unsupported platform; use DoT or omit -RequireRevocationStatus)'
+						}
 						$check = $null
 					}
 

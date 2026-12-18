@@ -78,6 +78,12 @@
 					catch
 					{
 						Write-MyCatchAudit -Source 'DnsDohClient: this platform cannot take a certificate callback on the HTTP handler - certificate revocation is NOT checked for DoH' -ErrorRecord $_
+						# Strict mode must not fall back to an unchecked connection: drop the handler, send nothing, cache nothing.
+						if ($strict)
+						{
+							$handler.Dispose()
+							throw 'this platform cannot attach the certificate check to the DoH connection, so revocation status cannot be verified and -RequireRevocationStatus is set (unsupported platform; use DoT or omit -RequireRevocationStatus)'
+						}
 						$check = $null
 					}
 

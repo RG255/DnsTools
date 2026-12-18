@@ -344,7 +344,7 @@ A DoT or DoH answer carries a `Tls` property (also present when the connection w
 TLS 1.2 is used, and TLS 1.3 where the platform has it (PowerShell 7); SSL 3.0, TLS 1.0 and 1.1 are never used. The server
 certificate is checked for revocation online. A revoked certificate always fails the connection. If the revocation status cannot be
 determined (revocation server unreachable), the connection is allowed, `Tls.RevocationStatus` is `Unknown` and one warning line is
-written; add `-RequireRevocationStatus` to refuse such connections instead. On Windows PowerShell 5.1 the module checks revocation
+written; add `-RequireRevocationStatus` to refuse such connections instead (it also fails a DoH query, with an "unsupported platform" error, where the module cannot attach its certificate check to the connection). On Windows PowerShell 5.1 the module checks revocation
 itself for the DoH connection (the process-wide .NET `ServicePointManager.CheckCertificateRevocationList` setting is left alone,
 because it would change every other HTTPS request in the session); on PowerShell 7 the same check runs through the HTTP handler's
 certificate callback. If a platform's HTTP handler cannot take a certificate callback, DoH still validates the certificate normally but
@@ -586,6 +586,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.2**: NSEC3 proofs for DS absence and wildcards no longer mix records from different hash-parameter sets, strict DoH (`-RequireRevocationStatus`) fails closed if the certificate check cannot be attached, and malformed NSEC3 records (reserved flags, wrong hash length, bad type bitmap) are rejected. See CHANGELOG.md.
 - **0.9.1**: DoH certificate revocation checking, `-RequireRevocationStatus` and the DoH `Tls` details now work (in 0.9.0 the certificate callback could not be attached, so DoH checked no revocation). See CHANGELOG.md.
 - **0.9**: security hardening. A forged signature of an unsupported algorithm or key size can no longer turn a signed zone's answer into `Insecure`; referrals, answer records and glue are checked against the zone of the server that sent them; record data is parsed strictly within its declared length; the trust anchor file is replaced only after the new one is checked; DoH certificate policy and results are kept per request; DoT / DoH lookups no longer load the root server list; denial proofs reject delegation and DNAME closest enclosers, unsigned answers are checked for every owner name, and compression pointers and nameserver lookups are bounded (further nameserver names are tried when the first servers all fail); an answer without signatures is `Unsigned` only when proven, otherwise `Indeterminate`. See CHANGELOG.md.
 - **0.8**: DNSSEC validation rebuilt on a real chain of trust (keys authenticated from the root trust anchor; an invalid signature is now
