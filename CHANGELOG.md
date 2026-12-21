@@ -1,5 +1,10 @@
 ﻿# DnsTools Changelog
 
+## v0.9.6
+
+### Tests
+- `Tests\Live\Test-RevokedCertificate.ps1`: a refused connection to a site whose certificate has expired is SKIPPED even when recorded Revoked (previously PASS). `Tests\54`: the NXDOMAIN closest-encloser mismatch matrix gained a salt case and asserts the 'different hash parameters' reason.
+
 ## v0.9.5
 
 ### Tests

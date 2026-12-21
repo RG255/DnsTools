@@ -12,7 +12,7 @@
 	2. Lenient mode against the same sites: a revoked certificate is refused as well, and the check recorded Revoked.
 	3. Positive control against a normal public HTTPS host: the check recorded Good, so a network fault is not mistaken for a pass.
 
-	A site whose certificate has expired (GRC's did on 2026-10-19) or that is unreachable is SKIPPED, never PASS and never FAIL. A site counts as proof only when it is in date and the check recorded Revoked.
+	A site whose certificate has expired (GRC's did on 2026-10-19) or that is unreachable is SKIPPED, never PASS and never FAIL, even when the connection is refused and recorded Revoked. A site counts as proof only when it is in date and the check recorded Revoked.
 
 	If a test site or the control host cannot be reached (DNS or TCP failure, no TLS handshake recorded) the affected checks are
 	SKIPPED / UNREACHABLE, never PASS. The Unknown outcome (revocation responder unreachable) is not exercised here: it is covered
@@ -109,15 +109,12 @@ foreach ($revHost in $RevokedHost)
 			{Add-Result $name 'SKIPPED' "UNREACHABLE: no TLS handshake with $revHost ($($p.Error))"}
 			elseif ($p.Completed)
 			{Add-Result $name 'FAIL' "the request was ACCEPTED (check recorded '$($p.Status)')"}
+			elseif ($p.NotAfter -lt (Get-Date))
+			{Add-Result $name 'SKIPPED' "INCONCLUSIVE: refused (recorded $($p.Status)), but the certificate expired on $($p.NotAfter.ToString('yyyy-MM-dd')), so the site is not serving a revoked in-date certificate"}
 			elseif ($p.Status -eq 'Revoked')
 			{Add-Result $name 'PASS' 'refused, check recorded Revoked'}
 			elseif ($p.Status -eq 'Rejected')
-			{
-				# Refused for another reason (for example the site's certificate has expired): fail-closed, but it proves nothing about Revoked.
-				$expiry = ''
-				if ($p.NotAfter -lt (Get-Date)) { $expiry = "; the certificate expired on $($p.NotAfter.ToString('yyyy-MM-dd')), so the site is not serving a revoked in-date certificate" }
-				Add-Result $name 'SKIPPED' "INCONCLUSIVE: refused but recorded Rejected, not Revoked ($($p.Note))$expiry"
-			}
+			{Add-Result $name 'SKIPPED' "INCONCLUSIVE: refused but recorded Rejected, not Revoked ($($p.Note))"}
 			else
 			{Add-Result $name 'FAIL' "refused, but the check recorded '$($p.Status)' ($($p.Note)) instead of Revoked"}
 		}

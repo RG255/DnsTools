@@ -37,12 +37,15 @@ InModuleScope DnsTools {
 		}
 
 		It 'refuses NXDOMAIN when the closest-encloser record has another <Name>' -ForEach @(
-			@{ Name = 'algorithm'; Alg = 2; Iter = 0 }
-			@{ Name = 'iteration count'; Alg = 1; Iter = 5 }
+			@{ Name = 'algorithm'; Alg = 2; Iter = 0; Salt = [byte[]]@() }
+			@{ Name = 'iteration count'; Alg = 1; Iter = 5; Salt = [byte[]]@() }
+			@{ Name = 'salt'; Alg = 1; Iter = 0; Salt = [byte[]](1, 2) }
 		) {
-			$ce = [DnsNsec3Record]::new([byte]$Alg, 0, [uint16]$Iter, $script:none, (Get-Hash 'com'), (Get-Hash 'com'), [int[]](2, 6))
+			$ce = [DnsNsec3Record]::new([byte]$Alg, 0, [uint16]$Iter, $Salt, (Get-Hash 'com'), (Get-Hash 'com'), [int[]](2, 6))
 			$cover = [DnsNsec3Record]::new(1, 0, 0, $script:none, $script:zeros, $script:ones, [int[]]@())
-			(Test-DnssecNsec3Nxdomain -QueryName 'host.com' -Nsec3Records @($ce, $cover) -HashAlgorithm 1 -Iterations 0 -salt $script:none).Nxdomain | Should -BeFalse
+			$result = Test-DnssecNsec3Nxdomain -QueryName 'host.com' -Nsec3Records @($ce, $cover) -HashAlgorithm 1 -Iterations 0 -salt $script:none
+			$result.Nxdomain | Should -BeFalse
+			$result.Reason | Should -Match 'different hash parameters'
 		}
 	}
 

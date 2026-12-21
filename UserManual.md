@@ -592,6 +592,8 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.6**: test-only: the optional revoked-certificate live check reports a refused connection to an expired certificate as SKIPPED, and the NXDOMAIN mismatch tests gained a salt case. See CHANGELOG.md.
+- **0.9.5**: the optional `Tests\Live\Test-RevokedCertificate.ps1` check now covers several public revoked-certificate test sites and reports a refused connection to an expired certificate as SKIPPED. See CHANGELOG.md.
 - **0.9.4**: NSEC3 helper functions answer "not proven" for malformed input entries, NXDOMAIN parameter-mismatch tests completed, and the optional `Tests\Live\Test-RevokedCertificate.ps1` check was added. See CHANGELOG.md.
 - **0.9.3**: standalone NSEC3 NODATA / NXDOMAIN helpers refuse records whose hash parameters differ from the ones passed in; more tests (malformed NSEC3 data, certificate-check outcomes). See CHANGELOG.md.
 - **0.9.2**: NSEC3 proofs for DS absence and wildcards no longer mix records from different hash-parameter sets, strict DoH (`-RequireRevocationStatus`) fails closed if the certificate check cannot be attached, and malformed NSEC3 records (reserved flags, wrong hash length, bad type bitmap) are rejected. See CHANGELOG.md.
