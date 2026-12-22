@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 E366BFAFAAF44A817E8CD406EDEB9CEA3503723E755465EB04D87BE1D649DDCA] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 8655E54DA975A26CB4F70E0A807333C4865EA0E6133F060776AB52B8201DCFBE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyFunctionTracePath
 {
@@ -37,11 +37,27 @@ Function Get-MyFunctionTracePath
 	Param ()
 
 	$Private:_folder = Join-Path -Path $env:ProgramData -ChildPath 'FunctionTrace'
-	If (-not (Test-Path -LiteralPath $Private:_folder -PathType Container))
+	# The folder must be a plain directory: a link or junction there (pre-created by an ordinary user) would redirect an elevated writer.
+	# When it is not, the returned path has an illegal character in its folder part, so a write fails like a missing folder does and
+	# nothing is ever written through the link (readers see "nothing captured"). A missing folder is created, then re-checked.
+	# (.NET attribute reads: they describe the link itself, never follow it, and do not depend on cmdlets.)
+	$Private:_attr = $null
+	Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
+	# SILENT-OK: an unreadable or missing folder is the "missing" case handled right below.
+	Catch { $Private:_attr = $null }
+	If ($null -eq $Private:_attr)
 	{
 		Try { $null = New-Item -Path $Private:_folder -ItemType Directory -Force -ErrorAction Stop }
 		# SILENT-OK: best-effort folder creation - see this function's own .DESCRIPTION.
 		Catch { $null = $_ }
+		Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
+		# SILENT-OK: still missing after the create attempt: the write fails like any missing folder, as before.
+		Catch { $Private:_attr = $null }
+	}
+	If ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	{
+		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Function-trace folder {0} is a link or not a folder: not writing there.' -f $Private:_folder) }
+		$Private:_folder = $Private:_folder + '|refused-link'
 	}
 
 	# 2026-09-20: one file per session id, so two PowerShell windows tracing at once do not interleave.
@@ -51,5 +67,13 @@ Function Get-MyFunctionTracePath
 	$Private:_id = ([String]$env:MyFunctionTraceSessionId) -replace '[^A-Za-z0-9_-]', ''
 	If ($Private:_id.Length -gt 32) { $Private:_id = $Private:_id.Substring(0, 32) }
 	$Private:_name = If ($Private:_id) { 'FunctionTrace-Session-{0}.log' -f $Private:_id } Else { 'FunctionTrace.log' }
-	Join-Path -Path $Private:_folder -ChildPath $Private:_name
+	$Private:_file = Join-Path -Path $Private:_folder -ChildPath $Private:_name
+	# An existing log that is itself a link is refused the same way.
+	$Private:_fattr = $null
+	Try { $Private:_fattr = [System.IO.File]::GetAttributes($Private:_file) }
+	# SILENT-OK: no log file yet is the normal case.
+	Catch { $Private:_fattr = $null }
+	If ($null -ne $Private:_fattr -and ($Private:_fattr -band [System.IO.FileAttributes]::ReparsePoint))
+	{ $Private:_file = (Join-Path -Path ($Private:_folder + '|refused-link') -ChildPath $Private:_name) }
+	$Private:_file
 }

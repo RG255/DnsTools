@@ -1,5 +1,28 @@
-﻿# DnsTools Changelog
+# DnsTools Changelog
 
+## v0.9.7
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.7). Fixes from an external code review of v0.9.6; each item was checked against the code first.
+
+### Fixes
+- Denial proofs (`Test-DnssecNegativeResponse`): the signature result was cached per owner and type, so a forged NSEC/NSEC3 record with the same owner as a genuine one inherited "valid" and could produce a Secure NXDOMAIN or NODATA. The cache is now keyed on the record's full content, and two different NSEC (or NSEC3) records at one owner make the answer `Bogus`.
+- New internal `Test-DnssecDenialRecordSignature`, used by the negative-response check, the wildcard proof and the DS-absence proof: an RRSIG whose Labels field is lower than the owner's label count is ignored for an NSEC/NSEC3 record, so a signed wildcard NSEC (`*.example.com`) cannot be renamed to deny another name (CVE-2017-15107 class).
+- DoH: the HTTP handler no longer follows redirects (Windows PowerShell 5.1 followed HTTPS to HTTP).
+- CNAME chains across zones keep each earlier hop's NSEC/NSEC3 and RRSIG records (on the response as `CarriedAuthority`) so a wildcard CNAME proof is validated; the wildcard proof only looks at records inside the signing zone.
+- An unsigned CNAME that is exactly the substitution of a validated DNAME is accepted (RFC 6672).
+- Trust anchors: the shipped file is always loaded and merged with anchors added in the session (an anchor added first no longer stops the shipped ones loading and is no longer lost on reload). `Add-DnssecTrustAnchor` accepts only the root zone and stops with an error for another zone (such an anchor was never used); the importer skips non-root entries with a warning. `Update-DnssecTrustAnchorFile` saves `validFrom` / `validUntil`.
+- Limits: one signature-check budget (256) is shared by a whole validation and at most 8 RRSIGs are tried per RRset. The TCP fallback of `Invoke-DnsUdpQuery` and the DoT client use one overall deadline instead of restarting the timeout on every read.
+- `Test-DnssecValidation`: the verdict names what was found (broken chain, not signed, inconclusive) instead of always "Chain of trust is broken"; the result has a `Verdict` property; the KSK label is correct. `Format-DnssecResult` labels by status and tolerates a result without an `Answer` property.
+- `-DualStack` lookups report the DNSSEC details and keys of the lookup whose (worse) status is shown.
+- `DnsNsecRecord` writes the next name in the same escaped form as `ReadName`; `DnsNaptrRecord` keeps non-ASCII text octets, so a signed NAPTR set verifies.
+- Queries advertise an EDNS UDP size of 1232 (was 4096); `New-DnsQueryPacket -NoRecursion` clears Recursion Desired, used by every iterative query (root, authoritative servers, nameserver lookups); stub queries over DoT/DoH keep it.
+
+### Not changed
+- The comment about assigning an array to the packet's answer list was wrong (the assignment works on 5.1 and 7); the comment was corrected, the code stays.
+- The vendored trace and audit writers are fixed in the shared master, not here.
+
+### Tests
+- `Tests\55-ReviewV096Fixes.Tests.ps1`: forged twin records, renamed wildcard NSEC, redirects, CNAME authority, DNAME substitution, budget, trust anchors, record round-trips, query flags and verdict labels.
 ## v0.9.6
 
 ### Tests

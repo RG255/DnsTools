@@ -17,7 +17,7 @@
 		- the result is Unsupported (callers report Insecure) only when the trusted keys hold NO usable algorithm and key
 		  size, or when a key below the minimum size really did make the signature. A signature that merely names an unknown
 		  algorithm or a weak key of a zone with usable keys is a failure (Bogus), RFC 4035 5.2 / RFC 6840 5.11;
-		- the key-tag collision loop is bounded (8 keys per RRSIG, 64 signature checks per call).
+		- the key-tag collision loop is bounded (8 keys per RRSIG, 64 signature checks per call, and the optional shared Budget of one validation).
 
 		.PARAMETER Rrset
 		The resource records being verified (one name, one type).
@@ -30,6 +30,10 @@
 
 		.PARAMETER ZoneName
 		The zone whose key must have signed (the required RRSIG signer name).
+
+		.PARAMETER Budget
+		Optional hashtable with an Attempts count shared by every call of one validation. Each signature check uses one; when it reaches
+		zero no further check is run and the RRset is not validated.
 
 		.OUTPUTS
 		[PSCustomObject] with Valid ([bool]) and Reason ([string]).
@@ -50,7 +54,9 @@
 
 		[Parameter(Mandatory)]
 		[AllowEmptyString()]
-		[string]$ZoneName
+		[string]$ZoneName,
+
+		[hashtable]$Budget = $null
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -128,6 +134,13 @@
 					$reasons.Add("verification limit of $maxAttempts signature checks reached")
 					break
 				}
+				if ($null -ne $Budget -and $Budget.Attempts -le 0)
+				{
+					$reasons.Add('the signature-check budget of this validation is used up')
+					break
+				}
+				if ($null -ne $Budget)
+				{$Budget.Attempts--}
 
 				# A key below the DnssecMinRsaBits setting never gives Valid. When the zone also has usable keys, the signature
 				# is checked anyway: only a genuine one may lower the result to Insecure.

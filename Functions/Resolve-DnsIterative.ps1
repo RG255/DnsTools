@@ -320,22 +320,25 @@
 
 			# Copy DNSSEC info if present. The two lookups are validated separately; when they disagree the merged
 			# result must carry the WORSE status (a Secure A must not hide a Bogus AAAA).
+			$detailSource = $resultA
 			if ($resultA.PSObject.Properties['DnssecStatus']) {
 				$severity = @('Secure', 'Insecure', 'Unsigned', 'Indeterminate', 'Bogus')
 				$mergedStatus = $resultA.DnssecStatus
 				if ($resultAAAA.PSObject.Properties['DnssecStatus'] -and [array]::IndexOf($severity, [string]$resultAAAA.DnssecStatus) -gt [array]::IndexOf($severity, [string]$mergedStatus)) {
 					$mergedStatus = $resultAAAA.DnssecStatus
+					$detailSource = $resultAAAA
 				}
 				$merged | Add-Member -NotePropertyName 'DnssecStatus' -NotePropertyValue $mergedStatus -Force
 			}
-			if ($resultA.PSObject.Properties['DnssecDetails']) {
-				$merged | Add-Member -NotePropertyName 'DnssecDetails' -NotePropertyValue $resultA.DnssecDetails -Force
+			# The details, keys and DS records belong to the lookup whose status was kept (the worse one).
+			if ($detailSource.PSObject.Properties['DnssecDetails']) {
+				$merged | Add-Member -NotePropertyName 'DnssecDetails' -NotePropertyValue $detailSource.DnssecDetails -Force
 			}
-			if ($resultA.PSObject.Properties['DnskeyRecords']) {
-				$merged | Add-Member -NotePropertyName 'DnskeyRecords' -NotePropertyValue $resultA.DnskeyRecords -Force
+			if ($detailSource.PSObject.Properties['DnskeyRecords']) {
+				$merged | Add-Member -NotePropertyName 'DnskeyRecords' -NotePropertyValue $detailSource.DnskeyRecords -Force
 			}
-			if ($resultA.PSObject.Properties['DsRecords']) {
-				$merged | Add-Member -NotePropertyName 'DsRecords' -NotePropertyValue $resultA.DsRecords -Force
+			if ($detailSource.PSObject.Properties['DsRecords']) {
+				$merged | Add-Member -NotePropertyName 'DsRecords' -NotePropertyValue $detailSource.DsRecords -Force
 			}
 
 			return $merged
@@ -468,7 +471,10 @@
 				}
 			}
 			if ($null -eq $check) {
-				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority @($Response.Authority) -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
+				$authority = @($Response.Authority)
+				$carriedAuthority = $Response.PSObject.Properties['CarriedAuthority']
+				if ($carriedAuthority) { $authority += @($carriedAuthority.Value) }
+				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority $authority -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
 			}
 
 			if ($check.Status -in 'Unsigned', 'Insecure', 'Indeterminate') {
@@ -612,7 +618,7 @@
 			{
 				Write-Verbose -Message "Querying $server for $fqdn (type $TypeDisplay)"
 
-				$query = New-DnsQueryPacket -name $fqdn -type $TypeCode -DoBit
+				$query = New-DnsQueryPacket -name $fqdn -type $TypeCode -DoBit -NoRecursion
 				$bytes = Invoke-DnsUdpQuery -server $server -query $query
 				$resp  = ConvertFrom-DnsPacket -packet $bytes
 
@@ -622,7 +628,7 @@
 				if ($resp.Answers -and @($resp.Answers).Count -gt 0) {
 					# Only records this server is entitled to give for the name are kept (see Select-DnsAnswer).
 					$selection = Select-DnsAnswer -Answers @($resp.Answers) -QueryName $fqdn -Type $TypeCode -Zone $currentZone
-					# Refilled in place: Windows PowerShell 5.1 cannot assign an object array to the packet's typed list.
+					# Refilled in place so the packet keeps its own list object (assigning an array also converts, on 5.1 and 7).
 					$list = $resp.Answers
 					if ($list -is [System.Collections.IList] -and -not $list.IsFixedSize) {
 						$list.Clear()
@@ -645,6 +651,11 @@
 								# Combine the CNAME chain with the final answer
 								$combinedAnswers = @($selection.Records) + @($cnameResult.Response.Answers)
 								$cnameResult.Response.Answers = $combinedAnswers
+								# This hop's denial records and signatures (a wildcard CNAME proof lives there) are kept for validation.
+								$carried = @($resp.Authority | Where-Object { $_.Type -in 46, 47, 50 })
+								$already = $cnameResult.Response.PSObject.Properties['CarriedAuthority']
+								if ($already) { $carried += @($already.Value) }
+								$cnameResult.Response | Add-Member -NotePropertyName 'CarriedAuthority' -NotePropertyValue $carried -Force
 								$cnameResult.Reason = "CNAME chain resolved via $server"
 							}
 

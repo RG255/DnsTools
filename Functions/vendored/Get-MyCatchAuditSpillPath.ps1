@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 469979415BAB2744C53E544D4B747D21B10976CC44868036103869F8CA6CF7B1] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 D32E8D155B58EFF63AF58E38D0474887DD8E98B630503D60CA2BF07643D649CE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditSpillPath
 {
@@ -43,15 +43,34 @@ Function Get-MyCatchAuditSpillPath
 	[OutputType([String])]
 	Param ([Switch]$File, [Switch]$NoCreate)
 
-	$Folder = Join-Path -Path (Join-Path -Path $env:ProgramData -ChildPath 'CatchAudit') -ChildPath 'Spill'
-	If (-not $NoCreate -and -not (Test-Path -LiteralPath $Folder -PathType Container))
+	$Parent = Join-Path -Path $env:ProgramData -ChildPath 'CatchAudit'
+	$Folder = Join-Path -Path $Parent -ChildPath 'Spill'
+	# Neither CatchAudit nor Spill may be a link or junction (see Get-MyFunctionTracePath): a link is refused by returning a path
+	# with an illegal character in its folder part, so a write fails like a missing folder and nothing goes through the link.
+	$Unsafe = $false
+	ForEach ($Dir in $Parent, $Folder)
 	{
-		Try { $null = New-Item -Path $Folder -ItemType Directory -Force -ErrorAction Stop }
-		# SILENT-OK: best-effort folder creation inside Write-MyCatchAudit's failure path - cannot call
-		# Write-MyCatchAudit from here (recursion); a still-missing folder just makes the spill write fail, which
-		# the caller handles by falling back to the in-memory queue.
-		Catch { $null = $_ }
+		# .NET attribute reads describe the link itself and never follow it.
+		$Attr = $null
+		Try { $Attr = [System.IO.File]::GetAttributes($Dir) }
+		# SILENT-OK: an unreadable or missing folder is the "missing" case handled right below.
+		Catch { $Attr = $null }
+		If ($null -eq $Attr -and -not $NoCreate)
+		{
+			Try { $null = New-Item -Path $Dir -ItemType Directory -Force -ErrorAction Stop }
+			# SILENT-OK: best-effort folder creation inside Write-MyCatchAudit's failure path - cannot call
+			# Write-MyCatchAudit from here (recursion); a still-missing folder just makes the spill write fail, which
+			# the caller handles by falling back to the in-memory queue.
+			Catch { $null = $_ }
+			Try { $Attr = [System.IO.File]::GetAttributes($Dir) }
+			# SILENT-OK: still missing after the create attempt: the spill write fails and the caller falls back to memory.
+			Catch { $Attr = $null }
+		}
+		If ($null -ne $Attr -and (-not ($Attr -band [System.IO.FileAttributes]::Directory) -or ($Attr -band [System.IO.FileAttributes]::ReparsePoint))) { $Unsafe = $true; Break }
 	}
+	# Readers (-NoCreate: the importer, the reader, the ACL helper) get the real path and judge links themselves; no warning here, the
+	# writer's own spill-failure warning covers the refusal.
+	If ($Unsafe -and -not $NoCreate) { $Folder = $Folder + '|refused-link' }
 	If (-not $File) { Return $Folder }
 
 	$UserPart = ([Environment]::UserName -replace '[^A-Za-z0-9._-]', '_')

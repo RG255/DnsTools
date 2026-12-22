@@ -6,6 +6,9 @@
 	# $true makes a certificate whose revocation status cannot be determined fail the connection (a revoked one always does).
 	[bool]   $RequireRevocationStatus = $false
 
+	# One deadline for the whole query (connect, handshake, send and every read): started by Query().
+	hidden [System.Diagnostics.Stopwatch] $Clock = $null
+
 	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
 	[object] $TlsInfo = $null
 
@@ -23,6 +26,13 @@
 		$got = 0
 		while ($got -lt $count)
 		{
+			if ($null -ne $this.Clock -and $stream.CanTimeout)
+			{
+				$left = $this.TimeoutMs - $this.Clock.ElapsedMilliseconds
+				if ($left -le 0)
+				{throw "the DNS response did not arrive within $($this.TimeoutMs) ms"}
+				$stream.ReadTimeout = [int]$left
+			}
 			$n = $stream.Read($buf, $got, $count - $got)
 			if ($n -le 0)
 			{throw 'connection closed before the full DNS response arrived'}
@@ -57,6 +67,7 @@
 		$ssl = $null
 		$check = $null
 		$this.TlsInfo = $null
+		$this.Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 		try {
 			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
@@ -72,8 +83,9 @@
 			$check = New-DnsTlsCertificateCheck
 			$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
 			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream(), $false, $check.SslCallback
-			$ssl.ReadTimeout = $this.TimeoutMs
-			$ssl.WriteTimeout = $this.TimeoutMs
+			$left = [int][Math]::Max(1, $this.TimeoutMs - $this.Clock.ElapsedMilliseconds)
+			$ssl.ReadTimeout = $left
+			$ssl.WriteTimeout = $left
 			$ssl.AuthenticateAsClient($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
 			$this.TlsInfo = $this.DescribeTls($check, $ssl)
 

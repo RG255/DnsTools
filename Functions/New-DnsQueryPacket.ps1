@@ -14,7 +14,10 @@
 		The DNS record type to query (default: 1 = A record).
 
 	.PARAMETER DoBit
-		Set the DNSSEC OK (DO) bit in the EDNS OPT record.
+		Set the DNSSEC OK (DO) bit in the EDNS OPT record. The record advertises a UDP payload size of 1232.
+
+	.PARAMETER NoRecursion
+		Clear the Recursion Desired flag. Used for iterative queries to root and authoritative servers; leave it off for a stub or forwarder.
 
 	.EXAMPLE
 		$query = New-DnsQueryPacket -name example.com -type 15
@@ -29,7 +32,9 @@
 	param(
 		[string]$name,
 		[int]$type = 1,
-		[switch]$DoBit
+		[switch]$DoBit,
+
+		[switch]$NoRecursion
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -44,10 +49,15 @@
 	{$rng.Dispose()}
 	$queryId = [uint16](([int]$idBytes[0] -shl 8) -bor [int]$idBytes[1])
 
+	# Recursion Desired is set for a resolver (stub or forwarder) and cleared for iterative queries to root and authoritative servers.
+	$flags = 0x0100
+	if ($NoRecursion)
+	{$flags = 0x0000}
+
 	$pkt = [DnsPacket]::new()
 	$pkt.Header = [DnsHeader]::new(
 		$queryId,
-		0x0100,
+		$flags,
 		1, 0, 0, 0
 	)
 
@@ -58,7 +68,7 @@
 	if ($DoBit)
 	{
 		$opt = [DnsOptRecord]::new(
-			4096,
+			1232,
 			0,
 			0,
 			0x8000,

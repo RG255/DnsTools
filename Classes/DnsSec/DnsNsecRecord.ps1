@@ -22,7 +22,23 @@
 			if ($len -gt 63)
 			{throw "Invalid DNS label length $len in NSEC next name"}
 			$labelBytes = $r.ReadBytes($len)
-			$labels.Add([System.Text.Encoding]::ASCII.GetString($labelBytes))
+			# Presentation format as in DnsBinaryReader.ReadName (RFC 4343): lower case, '\.' and '\\', other unusual bytes as '\DDD'.
+			$sb = New-Object -TypeName System.Text.StringBuilder
+			foreach ($lb in $labelBytes)
+			{
+				$v = [int]$lb
+				if ($v -ge 65 -and $v -le 90)
+				{$v += 32}
+				if ($v -eq 0x2E)
+				{[void]$sb.Append('\.')}
+				elseif ($v -eq 0x5C)
+				{[void]$sb.Append('\\')}
+				elseif ($v -lt 0x21 -or $v -gt 0x7E)
+				{[void]$sb.Append('\' + $v.ToString('000'))}
+				else
+				{[void]$sb.Append([char]$v)}
+			}
+			$labels.Add($sb.ToString())
 		}
 
 		return ($labels -join '.')

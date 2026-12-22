@@ -28,7 +28,8 @@
 		$len = $r.ReadUInt8()
 		if ($len -eq 0) { return '' }
 		$bytes = $r.ReadBytes($len)
-		return [System.Text.Encoding]::ASCII.GetString($bytes)
+		# Latin-1 maps every byte to one character, so ToWire writes back exactly the octets that were signed.
+		return [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
 	}
 
 	static [DnsNaptrRecord] Parse([DnsBinaryReader]$r, [int]$len)
@@ -53,17 +54,17 @@
 		$w.WriteUInt16BE($this.Preference)
 
 		# Write flags as character string
-		$flagsBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Flags)
+		$flagsBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Flags)
 		$w.WriteUInt8([byte]$flagsBytes.Length)
 		$w.WriteBytes($flagsBytes)
 
 		# Write services as character string
-		$servicesBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Services)
+		$servicesBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Services)
 		$w.WriteUInt8([byte]$servicesBytes.Length)
 		$w.WriteBytes($servicesBytes)
 
 		# Write regexp as character string
-		$regexpBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Regexp)
+		$regexpBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Regexp)
 		$w.WriteUInt8([byte]$regexpBytes.Length)
 		$w.WriteBytes($regexpBytes)
 

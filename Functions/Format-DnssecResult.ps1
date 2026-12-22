@@ -21,14 +21,24 @@ function Format-DnssecResult
 	if (-not $result)
 	{return 'No result'}
 
-	$status = if ($result.Valid)
-	{'VALID'}
-	else
-	{'BOGUS'}
+	# The label follows the validation status when there is one: only Bogus is BOGUS.
+	$status = 'NOT VALIDATED'
+	$statusProperty = $result.PSObject.Properties['Status']
+	$statusValue = ''
+	if ($statusProperty -and $statusProperty.Value)
+	{$statusValue = [string]$statusProperty.Value}
+	if ($statusValue -eq 'Bogus')
+	{$status = 'BOGUS'}
+	if ($statusValue -in 'Insecure', 'Unsigned')
+	{$status = 'NOT SIGNED (' + $statusValue + ')'}
+	if ($statusValue -eq 'Indeterminate')
+	{$status = 'INDETERMINATE'}
+	if ($result.Valid)
+	{$status = 'VALID'}
 
 	$msg = "DNSSEC Status: $status`nReason: $($result.Reason)"
 
-	if ($result.Answer)
+	if ($result.PSObject.Properties['Answer'] -and $result.Answer)
 	{
 		$msg += "`nAnswers:`n"
 		foreach ($a in $result.Answer)

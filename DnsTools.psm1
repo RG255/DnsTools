@@ -149,7 +149,8 @@ class DnsBinaryWriter {
 	{
 		$this.WriteByte(0x00)
 		$this.WriteUInt16BE(41)
-		$this.WriteUInt16BE(4096)
+		# 1232 octets: the size that avoids IP fragmentation (DNS flag day 2020); a longer answer is retried over TCP.
+		$this.WriteUInt16BE(1232)
 		$this.WriteByte(0x00)
 		$this.WriteByte(0x00)
 		$flags = if ($DoBit)
@@ -764,7 +765,8 @@ class DnsNaptrRecord {
 		$len = $r.ReadUInt8()
 		if ($len -eq 0) { return '' }
 		$bytes = $r.ReadBytes($len)
-		return [System.Text.Encoding]::ASCII.GetString($bytes)
+		# Latin-1 maps every byte to one character, so ToWire writes back exactly the octets that were signed.
+		return [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
 	}
 
 	static [DnsNaptrRecord] Parse([DnsBinaryReader]$r, [int]$len)
@@ -789,17 +791,17 @@ class DnsNaptrRecord {
 		$w.WriteUInt16BE($this.Preference)
 
 		# Write flags as character string
-		$flagsBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Flags)
+		$flagsBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Flags)
 		$w.WriteUInt8([byte]$flagsBytes.Length)
 		$w.WriteBytes($flagsBytes)
 
 		# Write services as character string
-		$servicesBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Services)
+		$servicesBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Services)
 		$w.WriteUInt8([byte]$servicesBytes.Length)
 		$w.WriteBytes($servicesBytes)
 
 		# Write regexp as character string
-		$regexpBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Regexp)
+		$regexpBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($this.Regexp)
 		$w.WriteUInt8([byte]$regexpBytes.Length)
 		$w.WriteBytes($regexpBytes)
 
@@ -1231,7 +1233,23 @@ class DnsNsecRecord {
 			if ($len -gt 63)
 			{throw "Invalid DNS label length $len in NSEC next name"}
 			$labelBytes = $r.ReadBytes($len)
-			$labels.Add([System.Text.Encoding]::ASCII.GetString($labelBytes))
+			# Presentation format as in DnsBinaryReader.ReadName (RFC 4343): lower case, '\.' and '\\', other unusual bytes as '\DDD'.
+			$sb = New-Object -TypeName System.Text.StringBuilder
+			foreach ($lb in $labelBytes)
+			{
+				$v = [int]$lb
+				if ($v -ge 65 -and $v -le 90)
+				{$v += 32}
+				if ($v -eq 0x2E)
+				{[void]$sb.Append('\.')}
+				elseif ($v -eq 0x5C)
+				{[void]$sb.Append('\\')}
+				elseif ($v -lt 0x21 -or $v -gt 0x7E)
+				{[void]$sb.Append('\' + $v.ToString('000'))}
+				else
+				{[void]$sb.Append([char]$v)}
+			}
+			$labels.Add($sb.ToString())
 		}
 
 		return ($labels -join '.')
@@ -1788,6 +1806,9 @@ class DnsDotClient {
 	# $true makes a certificate whose revocation status cannot be determined fail the connection (a revoked one always does).
 	[bool]   $RequireRevocationStatus = $false
 
+	# One deadline for the whole query (connect, handshake, send and every read): started by Query().
+	hidden [System.Diagnostics.Stopwatch] $Clock = $null
+
 	# Server certificate details of the last query: Subject, Issuer, NotAfter, Protocol, RevocationStatus, RevocationNote.
 	[object] $TlsInfo = $null
 
@@ -1805,6 +1826,13 @@ class DnsDotClient {
 		$got = 0
 		while ($got -lt $count)
 		{
+			if ($null -ne $this.Clock -and $stream.CanTimeout)
+			{
+				$left = $this.TimeoutMs - $this.Clock.ElapsedMilliseconds
+				if ($left -le 0)
+				{throw "the DNS response did not arrive within $($this.TimeoutMs) ms"}
+				$stream.ReadTimeout = [int]$left
+			}
 			$n = $stream.Read($buf, $got, $count - $got)
 			if ($n -le 0)
 			{throw 'connection closed before the full DNS response arrived'}
@@ -1839,6 +1867,7 @@ class DnsDotClient {
 		$ssl = $null
 		$check = $null
 		$this.TlsInfo = $null
+		$this.Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 		try {
 			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
@@ -1854,8 +1883,9 @@ class DnsDotClient {
 			$check = New-DnsTlsCertificateCheck
 			$check.FailOnUnknownRevocation = $this.RequireRevocationStatus
 			$ssl = New-Object -TypeName System.Net.Security.SslStream -ArgumentList $tcp.GetStream(), $false, $check.SslCallback
-			$ssl.ReadTimeout = $this.TimeoutMs
-			$ssl.WriteTimeout = $this.TimeoutMs
+			$left = [int][Math]::Max(1, $this.TimeoutMs - $this.Clock.ElapsedMilliseconds)
+			$ssl.ReadTimeout = $left
+			$ssl.WriteTimeout = $left
 			$ssl.AuthenticateAsClient($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
 			$this.TlsInfo = $this.DescribeTls($check, $ssl)
 
@@ -1970,6 +2000,8 @@ class DnsDohClient {
 					# HttpClientHandler.SslProtocols exists on PowerShell 7 and on .NET Framework 4.7.2+; where it does not, the
 					# platform default stays in force.
 					$handler = New-Object -TypeName System.Net.Http.HttpClientHandler
+					# A DoH endpoint answers directly; a redirect (on 5.1 even to plain HTTP) is never followed.
+					$handler.AllowAutoRedirect = $false
 					try
 					{$handler.SslProtocols = (Get-DnsTlsProtocolSet)}
 					catch

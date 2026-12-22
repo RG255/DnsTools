@@ -62,6 +62,11 @@
 		$Zone = $anchor.Zone.Trim().ToLower()
 		if ($Zone -eq '')
 		{$Zone = '.'}
+		if ($Zone -ne '.')
+		{
+			Write-Warning -Message "Trust anchor for '$Zone' skipped: only root zone anchors are used (other zones are authenticated from the root through DS records)."
+			continue
+		}
 
 		if (-not $loaded.ContainsKey($Zone))
 		{$loaded[$Zone] = New-Object -TypeName System.Collections.Generic.List[object]}

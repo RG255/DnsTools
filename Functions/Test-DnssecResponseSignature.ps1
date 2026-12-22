@@ -69,14 +69,19 @@
 	try
 	{
 		$cache = @{}
+		# One signature-check budget for the whole validation, and at most 8 signatures tried per RRset.
+		$budget = @{ Attempts = 256 }
+		$validDnames = @{}
 		$rrsigs = @($Answers | Where-Object -FilterScript { $_.Type -eq 46 })
 		# An answer with no signature at all is 'Unsigned' only when every owner name is proven unsigned.
 		$unsigned = $rrsigs.Count -eq 0
 		if ($unsigned)
 		{$details.Add('No RRSIG records in response - response is not signed')}
 
-		$rrsets = @($Answers | Where-Object -FilterScript { $_.Type -ne 46 } |
+		$rrsetGroups = @($Answers | Where-Object -FilterScript { $_.Type -ne 46 } |
 				Group-Object -Property { '{0}|{1}|{2}' -f $_.Name.TrimEnd('.').ToLower(), $_.Type, (Get-DnsRecordClass -Record $_) })
+		# DNAME sets first, so a CNAME synthesised from a validated DNAME can be recognised.
+		$rrsets = @($rrsetGroups | Where-Object -FilterScript { [int]$_.Group[0].Type -eq 39 }) + @($rrsetGroups | Where-Object -FilterScript { [int]$_.Group[0].Type -ne 39 })
 
 		$bogus = $false
 		$indeterminate = $false
@@ -93,8 +98,34 @@
 					[int]$_.RDataObject.TypeCovered -eq [int]$members[0].Type -and $_.Name.TrimEnd('.').ToLower() -eq $owner -and
 					(Get-DnsRecordClass -Record $_) -eq (Get-DnsRecordClass -Record $members[0])
 				})
+			if ($covering.Count -gt 8)
+			{
+				$details.Add("RRset $owner $typeName has $($covering.Count) RRSIGs; only the first 8 are tried")
+				$covering = @($covering | Select-Object -First 8)
+			}
 			if ($covering.Count -eq 0)
 			{
+				# RFC 6672: the CNAME a DNAME synthesises is unsigned; it is accepted when it is exactly the substitution of a validated DNAME.
+				if ([int]$members[0].Type -eq 5 -and $members.Count -eq 1)
+				{
+					$cnameTarget = $members[0].RDataObject.Target.TrimEnd('.').ToLower()
+					$synthesised = $false
+					foreach ($dname in @($validDnames.Keys))
+					{
+						if (-not (Test-DnsNameBelow -Name $owner -Ancestor $dname))
+						{continue}
+						$prefix = @([DnsBinaryWriter]::SplitName($owner) | Where-Object -FilterScript { $_ -ne '' })
+						$keep = $prefix.Count - @([DnsBinaryWriter]::SplitName($dname) | Where-Object -FilterScript { $_ -ne '' }).Count
+						$expected = ((@($prefix[0..($keep - 1)]) + @($validDnames[$dname])) -join '.')
+						if ($expected -eq $cnameTarget)
+						{$synthesised = $true}
+					}
+					if ($synthesised)
+					{
+						$details.Add("RRset $owner CNAME is unsigned but is the substitution of a validated DNAME (RFC 6672)")
+						continue
+					}
+				}
 				# No RRSIG: legitimate only inside a provably unsigned zone (authenticated absence of DS).
 				$proof = Get-DnssecInsecureProof -Name $owner -RootServers $RootServers -Cache $cache
 				if ($proof.Status -eq 'Insecure')
@@ -155,7 +186,7 @@
 					continue
 				}
 
-				$check = Test-DnssecRrsetSignature -Rrset $members -Rrsigs @($sigRr) -KeyRecords $trust.Dnskeys -ZoneName $signer
+				$check = Test-DnssecRrsetSignature -Rrset $members -Rrsigs @($sigRr) -KeyRecords $trust.Dnskeys -ZoneName $signer -Budget $budget
 				if ($check.Valid)
 				{
 					$secure = $true
@@ -179,6 +210,8 @@
 			if ($secure)
 			{
 				$chain[$secureSigner] = $secureTrust.Dnskeys
+				if ([int]$members[0].Type -eq 39 -and $members.Count -eq 1 -and $members[0].RDataObject.PSObject.Properties['Target'])
+				{$validDnames[$owner] = $members[0].RDataObject.Target.TrimEnd('.').ToLower()}
 				if ($null -eq $firstSigner)
 				{$firstSigner = $secureTrust}
 
@@ -237,7 +270,7 @@
 			$hasData = @($Answers | Where-Object -FilterScript { $_.Type -eq $QueryType -and $_.Name.TrimEnd('.').ToLower() -eq $current }).Count -gt 0
 			if (-not $hasData)
 			{
-				$terminus = Test-DnssecNegativeResponse -Response $Response -QueryName $current -QueryType $QueryType -RootServers $RootServers -Cache $cache
+				$terminus = Test-DnssecNegativeResponse -Response $Response -QueryName $current -QueryType $QueryType -RootServers $RootServers -Cache $cache -Budget $budget
 				if ($terminus.Status -eq 'Secure')
 				{$details.Add("The CNAME chain ends at '$current' with an authenticated $($terminus.Kind): $($terminus.Details -join '; ')")}
 				if ($terminus.Status -ne 'Secure')

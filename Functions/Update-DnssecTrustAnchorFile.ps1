@@ -121,6 +121,11 @@
 			DigestType = [int]$keyDigest.DigestType
 			DigestHex  = $keyDigest.Digest.Trim().ToUpper()
 		}
+		# The validity window is saved with the anchor, so the importer keeps honouring it.
+		if ($validFrom)
+		{$anchor | Add-Member -NotePropertyName 'validFrom' -NotePropertyValue $validFrom}
+		if ($validUntil)
+		{$anchor | Add-Member -NotePropertyName 'validUntil' -NotePropertyValue $validUntil}
 		$anchors += $anchor
 	}
 

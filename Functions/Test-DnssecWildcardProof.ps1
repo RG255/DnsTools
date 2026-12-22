@@ -59,6 +59,11 @@
 	try
 	{
 		$name = $Owner.Trim().TrimEnd('.').ToLower()
+		# Authority records may come from several hops of a CNAME chain; only records inside the signing zone count here.
+		$zoneName = $Zone.Trim().TrimEnd('.').ToLower()
+		$Authority = @($Authority | Where-Object -FilterScript {
+				$zoneName -eq '' -or $_.Name.TrimEnd('.').ToLower() -eq $zoneName -or (Test-DnsNameBelow -Name $_.Name.TrimEnd('.').ToLower() -Ancestor $zoneName)
+			})
 		$sigs = @($Authority | Where-Object -FilterScript { $_.Type -eq 46 })
 
 		# The NEXT CLOSER name: the owner trimmed to LabelCount + 1 labels (RFC 4035 5.3.4). The proof must cover THAT name, not the
@@ -76,7 +81,7 @@
 			# A delegation or DNAME record says nothing about names below its owner.
 			if ((Test-DnsNameBelow -Name $nextCloserName -Ancestor $rr.Name.TrimEnd('.').ToLower()) -and (Test-DnssecDelegationType -Types $rr.RDataObject.Types))
 			{continue}
-			if ((Test-DnssecRrsetSignature -Rrset @($rr) -Rrsigs $sigs -KeyRecords $Keys -ZoneName $Zone).Valid)
+			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone).Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC covers the next closer name '$nextCloserName'" }}
 		}
 
@@ -105,7 +110,7 @@
 		{
 			if (-not (Test-DnssecNsec3Span -Record $rr -Hash $hash))
 			{continue}
-			if ((Test-DnssecRrsetSignature -Rrset @($rr) -Rrsigs $sigs -KeyRecords $Keys -ZoneName $Zone).Valid)
+			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone).Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC3 covers the next closer name '$nextCloser'" }}
 		}
 

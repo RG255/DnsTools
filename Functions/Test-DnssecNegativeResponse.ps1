@@ -39,6 +39,9 @@
 		.PARAMETER Cache
 		Trust cache shared with Get-DnssecTrustedKey.
 
+		.PARAMETER Budget
+		Optional shared signature-check budget of the validation this denial belongs to (see Test-DnssecRrsetSignature).
+
 		.OUTPUTS
 		[PSCustomObject] with Status, Kind (NXDOMAIN or NODATA) and Details (string[]).
 	#>
@@ -56,7 +59,9 @@
 
 		[string[]]$RootServers = (Get-DnsRootServerAddress),
 
-		[hashtable]$Cache = @{}
+		[hashtable]$Cache = @{},
+
+		[hashtable]$Budget = $null
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -107,14 +112,29 @@
 		if ($nsec.Count -eq 0 -and $nsec3.Count -eq 0)
 		{return & $mk 'Bogus' $kind "Zone '$zone' is signed but the negative answer carries no NSEC/NSEC3 proof"}
 
-		# Signature check for one denial record; remembers results so a record used twice is verified once.
+		# Canonical RDATA of one record, used to tell two records at one owner apart.
+		$rdataKey = {
+			param($Rr)
+			[BitConverter]::ToString([byte[]]@((Get-DnssecCanonicalRrsetData -Rrset @($Rr))[0].RdataWire))
+		}
+
+		# Two different records of one type at one owner cannot both be genuine: the answer is forged or corrupt.
+		foreach ($group in @($nsec + $nsec3 | Group-Object -Property { '{0}|{1}' -f $_.Name.TrimEnd('.').ToLower(), $_.Type }))
+		{
+			$distinct = @($group.Group | ForEach-Object -Process { & $rdataKey $_ } | Select-Object -Unique)
+			if ($distinct.Count -gt 1)
+			{return & $mk 'Bogus' $kind "Conflicting NSEC/NSEC3 records at '$($group.Group[0].Name)': the denial is not trustworthy"}
+		}
+
+		# Signature check for one denial record. The cache is keyed on the record's full content (owner, type, rdata), so a
+		# forged record can never inherit another record's result.
 		$verified = @{}
 		$sigOk = {
 			param($Rr)
-			$key = '{0}|{1}' -f $Rr.Name.ToLower(), $Rr.Type
+			$key = '{0}|{1}|{2}' -f $Rr.Name.ToLower(), $Rr.Type, (& $rdataKey $Rr)
 			if (-not $verified.ContainsKey($key))
 			{
-				$verified[$key] = (Test-DnssecRrsetSignature -Rrset @($Rr) -Rrsigs $sigs -KeyRecords $trust.Dnskeys -ZoneName $zone).Valid
+				$verified[$key] = (Test-DnssecDenialRecordSignature -Record $Rr -Rrsigs $sigs -Keys $trust.Dnskeys -Zone $zone -Budget $Budget).Valid
 			}
 			return $verified[$key]
 		}

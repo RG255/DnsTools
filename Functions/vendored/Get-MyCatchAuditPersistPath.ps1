@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 463EFCEB6327BF7A1625FDE6EEEFC4B1E2249C6396CDD076FEBFBB3041493C0B] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 DC4D9E18A53BD9E35DEEAE45BEE22A8BA3AA55DF072FDE6B9F5D5B6B29BBCA8A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditPersistPath
 {
@@ -50,13 +50,35 @@ Function Get-MyCatchAuditPersistPath
 	Param ()
 
 	$Private:_folder = Join-Path -Path $env:ProgramData -ChildPath 'CatchAudit'
-	If (-not (Test-Path -LiteralPath $Private:_folder -PathType Container))
+	# The folder must be a plain directory (see Get-MyFunctionTracePath): a link or junction is refused by returning a path with an
+	# illegal character in its folder part, so a write fails like a missing folder does and nothing goes through the link.
+	# (.NET attribute reads: they describe the link itself, never follow it, and do not depend on cmdlets.)
+	$Private:_attr = $null
+	Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
+	# SILENT-OK: an unreadable or missing folder is the "missing" case handled right below.
+	Catch { $Private:_attr = $null }
+	If ($null -eq $Private:_attr)
 	{
 		Try { $null = New-Item -Path $Private:_folder -ItemType Directory -Force -ErrorAction Stop }
 		# SILENT-OK: best-effort folder creation, deliberately NOT routed through Write-MyCatchAudit -
 		# see this function's own .DESCRIPTION for the full reasoning (every caller already handles a
 		# still-missing folder correctly on its own; nothing is lost by staying silent here).
 		Catch { $null = $_ }
+		Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
+		# SILENT-OK: still missing after the create attempt: the write fails like any missing folder, as before.
+		Catch { $Private:_attr = $null }
 	}
-	Join-Path -Path $Private:_folder -ChildPath 'CatchAudit.jsonl'
+	If ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	{
+		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Catch-audit folder {0} is a link or not a folder: not writing there.' -f $Private:_folder) }
+		$Private:_folder = $Private:_folder + '|refused-link'
+	}
+	$Private:_file = Join-Path -Path $Private:_folder -ChildPath 'CatchAudit.jsonl'
+	$Private:_fattr = $null
+	Try { $Private:_fattr = [System.IO.File]::GetAttributes($Private:_file) }
+	# SILENT-OK: no log file yet is the normal case.
+	Catch { $Private:_fattr = $null }
+	If ($null -ne $Private:_fattr -and ($Private:_fattr -band [System.IO.FileAttributes]::ReparsePoint))
+	{ $Private:_file = Join-Path -Path ($Private:_folder + '|refused-link') -ChildPath 'CatchAudit.jsonl' }
+	$Private:_file
 }

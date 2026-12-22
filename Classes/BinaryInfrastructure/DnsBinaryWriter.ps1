@@ -141,7 +141,8 @@
 	{
 		$this.WriteByte(0x00)
 		$this.WriteUInt16BE(41)
-		$this.WriteUInt16BE(4096)
+		# 1232 octets: the size that avoids IP fragmentation (DNS flag day 2020); a longer answer is retried over TCP.
+		$this.WriteUInt16BE(1232)
 		$this.WriteByte(0x00)
 		$this.WriteByte(0x00)
 		$flags = if ($DoBit)

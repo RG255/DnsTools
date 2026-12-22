@@ -68,6 +68,8 @@
 					# HttpClientHandler.SslProtocols exists on PowerShell 7 and on .NET Framework 4.7.2+; where it does not, the
 					# platform default stays in force.
 					$handler = New-Object -TypeName System.Net.Http.HttpClientHandler
+					# A DoH endpoint answers directly; a redirect (on 5.1 even to plain HTTP) is never followed.
+					$handler.AllowAutoRedirect = $false
 					try
 					{$handler.SslProtocols = (Get-DnsTlsProtocolSet)}
 					catch

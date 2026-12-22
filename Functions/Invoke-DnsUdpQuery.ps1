@@ -75,6 +75,8 @@
 		if ($resp.Length -ge 4 -and ($resp[2] -band 0x02) -ne 0)
 		{
 			Write-Verbose -Message "UDP response from $server truncated (TC) - retrying over TCP"
+			# One deadline for the whole TCP exchange (connect, send and every read), like the UDP wait above.
+			$tcpClock = [Diagnostics.Stopwatch]::StartNew()
 			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
 			try
 			{
@@ -82,8 +84,9 @@
 				if (-not $pending.AsyncWaitHandle.WaitOne($TimeoutMs))
 				{throw "TCP connect to ${server}:$port timed out after $TimeoutMs ms"}
 				$tcp.EndConnect($pending)
-				$tcp.ReceiveTimeout = $TimeoutMs
-				$tcp.SendTimeout = $TimeoutMs
+				$remaining = [int]([Math]::Max(1, $TimeoutMs - $tcpClock.ElapsedMilliseconds))
+				$tcp.ReceiveTimeout = $remaining
+				$tcp.SendTimeout = $remaining
 				$stream = $tcp.GetStream()
 
 				$frame = New-Object -TypeName byte[] -ArgumentList ($query.Length + 2)
@@ -100,6 +103,9 @@
 					$got = 0
 					while ($got -lt $Count)
 					{
+						if ($tcpClock.ElapsedMilliseconds -ge $TimeoutMs)
+						{throw "TCP DNS response from ${server}:$port did not arrive within $TimeoutMs ms"}
+						$tcp.ReceiveTimeout = [int]([Math]::Max(1, $TimeoutMs - $tcpClock.ElapsedMilliseconds))
 						$n = $stream.Read($buf, $got, $Count - $got)
 						if ($n -le 0)
 						{throw "TCP connection to ${server}:$port closed before the full DNS response arrived"}

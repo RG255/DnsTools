@@ -40,6 +40,7 @@
 	$issues = [System.Collections.ArrayList]::new()
 	$startTime = Get-Date
 	$targetValid = $false   # set from the target-record validation; PASSED needs it too
+	$targetStatus = 'Unknown'
 
 	# Helper function to add report entries
 	# Traced with -Option 5, 6 or 7 only: runs once per report row.
@@ -287,7 +288,7 @@
 
 			foreach ($dnskey in $dnskeyRecords) {
 				$dnskeyData = $dnskey.RDataObject
-				$keyType = if (($dnskeyData.Flags -band 0x0001) -ne 0) { 'SEP (Zone Signing Key)' } else { 'ZSK (Zone Signing Key)' }
+				$keyType = if (($dnskeyData.Flags -band 0x0001) -ne 0) { 'KSK (Key Signing Key)' } else { 'ZSK (Zone Signing Key)' }
 				Add-ReportEntry -Section 'DNSKEY DETAILS' -Message "DNSKEY: Flags=$($dnskeyData.Flags) ($keyType), Protocol=$($dnskeyData.Protocol), Algorithm=$($dnskeyData.Algorithm), KeyTag=$($dnskeyData.KeyTag)"
 			}
 
@@ -421,6 +422,9 @@
 		$targetResult = Resolve-Dnssec -name $Name -type $TypeCode -RootServers $RootServers
 
 		$targetValid = [bool]$targetResult.Valid
+		$statusProperty = $targetResult.PSObject.Properties['Status']
+		if ($statusProperty -and $statusProperty.Value)
+		{$targetStatus = [string]$statusProperty.Value}
 		if ($targetResult.Valid) {
 			Add-ReportEntry -Section 'TARGET VALIDATION' -Level 'SUCCESS' -Message "Target record validation: SECURE"
 			Add-ReportEntry -Section 'TARGET VALIDATION' -Message "Reason: $($targetResult.Reason)"
@@ -434,7 +438,7 @@
 			}
 		}
 		else {
-			Add-ReportEntry -Section 'TARGET VALIDATION' -Level 'ERROR' -Message "Target record validation: BOGUS"
+			Add-ReportEntry -Section 'TARGET VALIDATION' -Level 'ERROR' -Message "Target record validation: NOT SECURE ($($targetStatus.ToUpper()))"
 			Add-ReportEntry -Section 'TARGET VALIDATION' -Message "Reason: $($targetResult.Reason)"
 			[void]$issues.Add("Target record validation failed: $($targetResult.Reason)")
 		}
@@ -472,12 +476,26 @@
 	}
 
 	# Final verdict
+	# The verdict names what was found: only a failed signature or link is "broken"; an unsigned name is not an attack signal.
+	$errorZones = @($validatedZones.Values | Where-Object { $_.Status -eq 'ERROR' }).Count
+	$brokenZones = $bogusZones - $errorZones
+	$verdictKind = 'Inconclusive'
+	$notSigned = ($unsignedZones -gt 0) -or ($targetStatus -in 'Insecure', 'Unsigned')
+	if ($notSigned -and $targetStatus -notin 'Bogus', 'Indeterminate' -and $errorZones -eq 0)
+	{$verdictKind = 'NotSigned'}
+	if ($brokenZones -gt 0 -or $targetStatus -eq 'Bogus')
+	{$verdictKind = 'Bogus'}
 	$allSecure = $targetValid -and ($bogusZones -eq 0) -and ($validatedZones['.'].Verified -eq $true) -and ($validatedZones[$zones[-1]].Verified -eq $true)
 	if ($allSecure) {
 		Add-ReportEntry -Section 'VERDICT' -Level 'SUCCESS' -Message "DNSSEC VALIDATION: PASSED - Chain of trust is intact"
 	}
 	else {
-		Add-ReportEntry -Section 'VERDICT' -Level 'ERROR' -Message "DNSSEC VALIDATION: FAILED - Chain of trust is broken"
+		if ($verdictKind -eq 'Bogus')
+		{Add-ReportEntry -Section 'VERDICT' -Level 'ERROR' -Message "DNSSEC VALIDATION: FAILED - Chain of trust is broken (a signature or link failed)"}
+		if ($verdictKind -eq 'NotSigned')
+		{Add-ReportEntry -Section 'VERDICT' -Level 'WARNING' -Message "DNSSEC VALIDATION: NOT SIGNED - the name or a zone above it is not protected by DNSSEC (Insecure; not an attack signal)"}
+		if ($verdictKind -eq 'Inconclusive')
+		{Add-ReportEntry -Section 'VERDICT' -Level 'WARNING' -Message "DNSSEC VALIDATION: INCONCLUSIVE - the result could not be established (target status: $targetStatus)"}
 	}
 
 	# Return the report and validation result
@@ -487,6 +505,7 @@
 		TypeCode       = $TypeCode
 		ValidationTime = $duration
 		Passed         = $allSecure
+		Verdict        = $(if ($allSecure) {'Secure'} else {$verdictKind})
 		ZonesValidated = $validatedZones
 		Issues         = $issues
 		Report         = $report

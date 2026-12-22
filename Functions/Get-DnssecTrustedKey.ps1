@@ -92,15 +92,12 @@ function Get-DnssecRootTrust
 
 	try
 	{
+		# The shipped anchor file is always loaded and merged with anchors added by the caller.
+		try
+		{Initialize-DnssecTrustAnchorFile}
+		catch
+		{Write-MyCatchAudit -Source 'Get-DnssecRootTrust: loading the default trust anchor file failed - reported below as no anchor configured' -ErrorRecord $_}
 		$anchors = @(Get-RootTrustAnchor)
-		if ($anchors.Count -eq 0)
-		{
-			try
-			{Initialize-DnssecTrustAnchorFile}
-			catch
-			{Write-MyCatchAudit -Source 'Get-DnssecRootTrust: loading the default trust anchor file failed - reported below as no anchor configured' -ErrorRecord $_}
-			$anchors = @(Get-RootTrustAnchor)
-		}
 		if ($anchors.Count -eq 0)
 		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason 'No root trust anchor is configured' -Keys @() -Ds @()}
 
@@ -109,7 +106,7 @@ function Get-DnssecRootTrust
 		{
 			try
 			{
-				$bytes = Invoke-DnsUdpQuery -server $server -query (New-DnsQueryPacket -name '' -type 48 -DoBit)
+				$bytes = Invoke-DnsUdpQuery -server $server -query (New-DnsQueryPacket -name '' -type 48 -DoBit -NoRecursion)
 				$candidate = ConvertFrom-DnsPacket -packet $bytes
 				if (@($candidate.Answers | Where-Object -FilterScript { $_.Type -eq 48 }).Count -gt 0)
 				{

@@ -101,7 +101,7 @@
 					{return $null}
 					$Budget.Queries--
 
-					$query = New-DnsQueryPacket -name $target -type $qType -DoBit
+					$query = New-DnsQueryPacket -name $target -type $qType -DoBit -NoRecursion
 					$bytes = Invoke-DnsUdpQuery -server $server -query $query
 					$resp  = ConvertFrom-DnsPacket -packet $bytes
 

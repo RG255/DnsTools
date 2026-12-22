@@ -181,6 +181,8 @@ Resolve-DnssecChain -Name cloudflare.com -Type A
 Test-DnssecValidation -Name www.cloudflare.com
 ```
 
+`Test-DnssecValidation` ends with one verdict, also returned as the `Verdict` property: `PASSED` (everything secure), `FAILED - Chain of trust is broken` (a signature or link failed: `Bogus`), `NOT SIGNED` (the name or a zone above it is not protected by DNSSEC: `Insecure`, not an attack signal) or `INCONCLUSIVE` (the result could not be established). `Format-DnssecResult` labels a result the same way and calls only a `Bogus` result BOGUS.
+
 `Resolve-Dnssec` returns an object with these properties:
 
 | Property | Description |
@@ -465,7 +467,7 @@ Inception: 2026-01-15 00:00:00 UTC
 
 DNSSEC validation requires trust anchors. The module includes the current IANA root trust anchors. A zone can have more than one
 (the root publishes several key-signing keys, and two are listed while the key is being replaced), and any one of them anchors the root
-DNSKEY set. If validation reports that no root DNSKEY matches a trust anchor, refresh the anchors with the command below. The download is checked against IANA's detached signature (root-anchors.p7s) and the signing chain must end at the ICANN Root CA; `-SkipSignatureCheck` disables this and leaves you trusting the HTTPS download alone. `-WhatIf` is honoured, including with `-Force`. The file lives inside the module folder, so that only an administrator can change what the module trusts: updating an installed copy under Program Files needs an elevated session, and without one the command stops with "NOT saved". Installing or updating the module replaces the file with the copy shipped in that release.
+DNSKEY set. If validation reports that no root DNSKEY matches a trust anchor, refresh the anchors with the command below. The download is checked against IANA's detached signature (root-anchors.p7s) and the signing chain must end at the ICANN Root CA; `-SkipSignatureCheck` disables this and leaves you trusting the HTTPS download alone. `-WhatIf` is honoured, including with `-Force`. The file lives inside the module folder, so that only an administrator can change what the module trusts: updating an installed copy under Program Files needs an elevated session, and without one the command stops with "NOT saved". Installing or updating the module replaces the file with the copy shipped in that release. The shipped anchors are always loaded and merged with anchors you add in the session: `Add-DnssecTrustAnchor` accepts only the root zone (`-Zone '.'`), because every other zone is authenticated from the root through its DS records, so an anchor for another zone would be ignored and the command stops with an error. An update from IANA keeps each anchor's `validFrom` / `validUntil` in the file.
 
 ### Update Trust Anchors
 ```powershell
@@ -592,6 +594,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.7**: fixes from an external review of 0.9.6. A forged NSEC / NSEC3 record can no longer inherit the signature result of a genuine record with the same owner (two different records at one owner are now `Bogus`), and a signed wildcard NSEC can no longer be renamed to prove a denial for another name; CNAME chains keep the denial records of every hop; an unsigned CNAME that is exactly the substitution of a validated DNAME is accepted; DoH never follows redirects; one signature-check budget and a per-RRset limit apply to a whole validation; TCP and DoT lookups have one overall deadline; the shipped trust anchors are always loaded and merged with added ones, and only root anchors are accepted; `Test-DnssecValidation` reports the real verdict (broken, not signed or inconclusive); queries advertise an EDNS size of 1232 and iterative queries clear Recursion Desired. See CHANGELOG.md.
 - **0.9.6**: test-only: the optional revoked-certificate live check reports a refused connection to an expired certificate as SKIPPED, and the NXDOMAIN mismatch tests gained a salt case. See CHANGELOG.md.
 - **0.9.5**: the optional `Tests\Live\Test-RevokedCertificate.ps1` check now covers several public revoked-certificate test sites and reports a refused connection to an expired certificate as SKIPPED. See CHANGELOG.md.
 - **0.9.4**: NSEC3 helper functions answer "not proven" for malformed input entries, NXDOMAIN parameter-mismatch tests completed, and the optional `Tests\Live\Test-RevokedCertificate.ps1` check was added. See CHANGELOG.md.

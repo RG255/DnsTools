@@ -498,6 +498,9 @@ $script:FunctionExportTable = @{
 	'Get-DnssecDsMatchedKey' = $false
 	# 0.8: returns the DNSKEYs a DS RRset authenticates (internal).
 
+	'Test-DnssecDenialRecordSignature' = $false
+	# 0.9.7: an NSEC/NSEC3 denial record is signed under its own owner name, not a wildcard owner (internal).
+
 	'Test-DnssecRrsetSignature' = $false
 	# 0.8: an RRset has a valid RRSIG from a trusted key, signer checked (internal).
 
