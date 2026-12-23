@@ -29,6 +29,9 @@
 		.PARAMETER Zone
 		The signing zone.
 
+		.PARAMETER Budget
+		Optional shared signature-check budget (see Test-DnssecRrsetSignature).
+
 		.OUTPUTS
 		[PSCustomObject] with Proven ([bool]) and Reason ([string]).
 	#>
@@ -51,7 +54,9 @@
 
 		[Parameter(Mandatory)]
 		[AllowEmptyString()]
-		[string]$Zone
+		[string]$Zone,
+
+		[hashtable]$Budget = $null
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -81,7 +86,7 @@
 			# A delegation or DNAME record says nothing about names below its owner.
 			if ((Test-DnsNameBelow -Name $nextCloserName -Ancestor $rr.Name.TrimEnd('.').ToLower()) -and (Test-DnssecDelegationType -Types $rr.RDataObject.Types))
 			{continue}
-			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone).Valid)
+			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone -Budget $Budget).Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC covers the next closer name '$nextCloserName'" }}
 		}
 
@@ -110,7 +115,7 @@
 		{
 			if (-not (Test-DnssecNsec3Span -Record $rr -Hash $hash))
 			{continue}
-			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone).Valid)
+			if ((Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $Keys -Zone $Zone -Budget $Budget).Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC3 covers the next closer name '$nextCloser'" }}
 		}
 

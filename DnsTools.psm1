@@ -1886,7 +1886,15 @@ class DnsDotClient {
 			$left = [int][Math]::Max(1, $this.TimeoutMs - $this.Clock.ElapsedMilliseconds)
 			$ssl.ReadTimeout = $left
 			$ssl.WriteTimeout = $left
-			$ssl.AuthenticateAsClient($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
+			# The handshake is bounded by the overall deadline: its reads restart the socket timeout, so wait on the task and close the socket when time is up.
+			$handshake = $ssl.AuthenticateAsClientAsync($this.Server, $null, (Get-DnsTlsProtocolSet), $true)
+			$left = [int][Math]::Max(1, $this.TimeoutMs - $this.Clock.ElapsedMilliseconds)
+			if (-not ([System.IAsyncResult]$handshake).AsyncWaitHandle.WaitOne($left))
+			{
+				$tcp.Close()
+				throw "the TLS handshake with $($this.Server):$($this.Port) did not finish within $($this.TimeoutMs) ms"
+			}
+			$handshake.GetAwaiter().GetResult()
 			$this.TlsInfo = $this.DescribeTls($check, $ssl)
 
 			$lenBytes = [BitConverter]::GetBytes([uint16]$queryBytes.Length)

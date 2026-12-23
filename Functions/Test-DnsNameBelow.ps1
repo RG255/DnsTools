@@ -30,7 +30,8 @@
 		[string]$Ancestor
 	)
 
-	If (4 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
+	# Traced with -Option 5, 6 or 7 only: called for every name pair during chain checks.
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
 
 	$nameLabels = @([DnsBinaryWriter]::SplitName($Name.Trim()) | Where-Object -FilterScript { $_ -ne '' })
 	$ancestorLabels = @([DnsBinaryWriter]::SplitName($Ancestor.Trim()) | Where-Object -FilterScript { $_ -ne '' })

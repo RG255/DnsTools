@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 DC4D9E18A53BD9E35DEEAE45BEE22A8BA3AA55DF072FDE6B9F5D5B6B29BBCA8A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 F11AA1205ABDF3C07C0C52647549B2D086EA109B90CC8B60B437D0C4136713E5] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditPersistPath
 {
@@ -52,6 +52,8 @@ Function Get-MyCatchAuditPersistPath
 	$Private:_folder = Join-Path -Path $env:ProgramData -ChildPath 'CatchAudit'
 	# The folder must be a plain directory (see Get-MyFunctionTracePath): a link or junction is refused by returning a path with an
 	# illegal character in its folder part, so a write fails like a missing folder does and nothing goes through the link.
+	# Process-wide state (initialised here so callers under Set-StrictMode never read an unset variable).
+	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value } }
 	# (.NET attribute reads: they describe the link itself, never follow it, and do not depend on cmdlets.)
 	$Private:_attr = $null
 	Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
@@ -68,9 +70,39 @@ Function Get-MyCatchAuditPersistPath
 		# SILENT-OK: still missing after the create attempt: the write fails like any missing folder, as before.
 		Catch { $Private:_attr = $null }
 	}
-	If ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	$Private:_bad = ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	# Check-then-write race (see Get-MyFunctionTracePath): an ELEVATED process also requires the folder to be owned by
+	# SYSTEM/Administrators/TrustedInstaller; the trusted verdict is cached per process; unreadable owner = refuse.
+	If (-not $Private:_bad -and $null -ne $Private:_attr)
 	{
-		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Catch-audit folder {0} is a link or not a folder: not writing there.' -f $Private:_folder) }
+		$Private:_hook = $Script:MyLogFolderTestHook
+		$Private:_elev = $false
+		If ($Private:_hook -and $Private:_hook.ContainsKey('Elevated')) { $Private:_elev = [Bool]$Private:_hook['Elevated'] }
+		Else
+		{
+			If ($null -eq $Script:MyLogIsElevated) { $Script:MyLogIsElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+			$Private:_elev = [Bool]$Script:MyLogIsElevated
+		}
+		If ($Private:_elev -and ($Private:_hook -or -not $Script:MyLogFolderTrusted -or -not $Script:MyLogFolderTrusted.ContainsKey($Private:_folder)))
+		{
+			$Private:_owner = $null
+			Try
+			{
+				If ($Private:_hook -and $Private:_hook.ContainsKey('OwnerSid')) { $Private:_owner = [String]$Private:_hook['OwnerSid'] }
+				Else { $Private:_owner = (Get-Acl -LiteralPath $Private:_folder -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value }
+			}
+			# SILENT-OK: an unreadable owner is judged untrusted (fails closed) just below.
+			Catch { $Private:_owner = $null }
+			If ($Private:_owner -in 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+			{
+				If (-not $Private:_hook) { If (-not $Script:MyLogFolderTrusted) { $Script:MyLogFolderTrusted = @{} }; $Script:MyLogFolderTrusted[$Private:_folder] = $true }
+			}
+			Else { $Private:_bad = $true }
+		}
+	}
+	If ($Private:_bad)
+	{
+		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Catch-audit folder {0} is a link, not a folder, or (elevated) not owned by Administrators/SYSTEM: not writing there.' -f $Private:_folder) }
 		$Private:_folder = $Private:_folder + '|refused-link'
 	}
 	$Private:_file = Join-Path -Path $Private:_folder -ChildPath 'CatchAudit.jsonl'

@@ -1,5 +1,19 @@
 # DnsTools Changelog
 
+## v0.9.8
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.8). Fixes from an external code review of v0.9.7; each item was checked against the code first.
+
+### Fixes
+- The denial records carried on a CNAME-chain response (`CarriedAuthority`) are now merged inside `Test-DnssecResponseSignature`, so `Resolve-Dnssec` and every other caller validate a signed wildcard alias, not only `Resolve-DnsIterative`.
+- Verdicts: NOT SIGNED is given only when the target itself is proven Insecure or Unsigned and no zone in the chain could not be examined. A failed DS lookup, a "no DS" that the parent does not prove, or a parent that is not authenticated now marks the zone `ERROR` and the verdict is INCONCLUSIVE. A zone below a zone proven unsigned is `UNSIGNED`.
+- The 256-signature budget of one validation now also covers the wildcard proof, the DS-absence proof and the trust chain (`Get-DnssecTrustedKey`), not only the answer RRsets.
+- DoT: the TLS handshake obeys the overall deadline; when it runs out the connection is closed.
+- The unsigned-target issue text reads "Target record is not signed (not validated)" instead of "validation failed".
+- Help of `Initialize-DnssecTrustAnchorFile` and `Import-DnssecTrustAnchorFile`: the shipped anchors are always merged back, an imported file cannot remove them. No "only my file" mode was added.
+
+### Tests
+- `Tests\56-ReviewV097Fixes.Tests.ps1`: final verdicts of `Test-DnssecValidation` (failed DS lookup, unproven and proven absence, Bogus, all secure), a signed wildcard alias through `Resolve-Dnssec`, the shared budget, and TCP and DoT deadline tests on loopback. The "cache per record" test in `55-ReviewV096Fixes.Tests.ps1` now goes through the negative-response check.
 ## v0.9.7
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.7). Fixes from an external code review of v0.9.6; each item was checked against the code first.

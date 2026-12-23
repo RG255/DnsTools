@@ -28,6 +28,9 @@
 		.PARAMETER Response
 		The DnsPacket of the DS NODATA answer.
 
+		.PARAMETER Budget
+		Optional shared signature-check budget (see Test-DnssecRrsetSignature).
+
 		.OUTPUTS
 		[PSCustomObject] with Proven ([bool]) and Reason ([string]).
 	#>
@@ -46,7 +49,9 @@
 		[psobject[]]$ParentKeys,
 
 		[Parameter(Mandatory)]
-		$Response
+		$Response,
+
+		[hashtable]$Budget = $null
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -63,7 +68,7 @@
 			$types = @($rr.RDataObject.Types)
 			if ($types -contains 43 -or $types -contains 6 -or $types -notcontains 2)
 			{continue}
-			$sig = Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone
+			$sig = Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone -Budget $Budget
 			if ($sig.Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC at '$bare' has NS and no DS/SOA" }}
 		}
@@ -98,7 +103,7 @@
 			$types = @($rr.RDataObject.Types)
 			if ($types -contains 43 -or $types -contains 6 -or $types -notcontains 2)
 			{continue}
-			$sig = Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone
+			$sig = Test-DnssecDenialRecordSignature -Record $rr -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone -Budget $Budget
 			if ($sig.Valid)
 			{return [pscustomobject]@{ Proven = $true; Reason = "Signed NSEC3 matching '$bare' has NS and no DS/SOA" }}
 		}
@@ -122,8 +127,8 @@
 		if ($ceRr.Count -eq 0 -or $coverRr.Count -eq 0)
 		{return [pscustomobject]@{ Proven = $false; Reason = 'Could not map the opt-out proof records back to the response' }}
 
-		$ceSig = Test-DnssecDenialRecordSignature -Record $ceRr[0] -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone
-		$coverSig = Test-DnssecDenialRecordSignature -Record $coverRr[0] -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone
+		$ceSig = Test-DnssecDenialRecordSignature -Record $ceRr[0] -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone -Budget $Budget
+		$coverSig = Test-DnssecDenialRecordSignature -Record $coverRr[0] -Rrsigs $sigs -Keys $ParentKeys -Zone $ParentZone -Budget $Budget
 		if (-not $ceSig.Valid -or -not $coverSig.Valid)
 		{return [pscustomobject]@{ Proven = $false; Reason = 'An opt-out proof record is not validly signed by the parent' }}
 

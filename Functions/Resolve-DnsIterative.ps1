@@ -471,10 +471,7 @@
 				}
 			}
 			if ($null -eq $check) {
-				$authority = @($Response.Authority)
-				$carriedAuthority = $Response.PSObject.Properties['CarriedAuthority']
-				if ($carriedAuthority) { $authority += @($carriedAuthority.Value) }
-				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority $authority -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
+				$check = Test-DnssecResponseSignature -Answers @($Response.Answers) -Authority @($Response.Authority) -Response $Response -QueryName $QueryName -QueryType $TypeCode -RootServers $RootServers
 			}
 
 			if ($check.Status -in 'Unsigned', 'Insecure', 'Indeterminate') {

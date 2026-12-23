@@ -68,9 +68,14 @@
 
 	try
 	{
+		# The denial records of earlier CNAME hops travel on the response (see Resolve-DnsIterative); they support a wildcard proof here.
+		if ($null -ne $Response -and $Response.PSObject.Properties['CarriedAuthority'])
+		{$Authority = @($Authority) + @($Response.CarriedAuthority)}
+
 		$cache = @{}
-		# One signature-check budget for the whole validation, and at most 8 signatures tried per RRset.
+		# One signature-check budget for the whole validation (also used for the trust chain through the cache), and at most 8 signatures tried per RRset.
 		$budget = @{ Attempts = 256 }
+		$cache['#budget'] = $budget
 		$validDnames = @{}
 		$rrsigs = @($Answers | Where-Object -FilterScript { $_.Type -eq 46 })
 		# An answer with no signature at all is 'Unsigned' only when every owner name is proven unsigned.
@@ -230,7 +235,7 @@
 						$indeterminate = $true
 						continue
 					}
-					$wild = Test-DnssecWildcardProof -Owner $owner -LabelCount ([int]$secureSig.Labels) -Authority @($Authority) -Keys $secureTrust.Dnskeys -Zone $secureSigner
+					$wild = Test-DnssecWildcardProof -Owner $owner -LabelCount ([int]$secureSig.Labels) -Authority @($Authority) -Keys $secureTrust.Dnskeys -Zone $secureSigner -Budget $budget
 					if (-not $wild.Proven)
 					{
 						$details.Add("RRset $owner $typeName : NOT VALIDATED - wildcard-expanded answer without a valid proof that the name does not exist ($($wild.Reason))")

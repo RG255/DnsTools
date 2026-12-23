@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 8655E54DA975A26CB4F70E0A807333C4865EA0E6133F060776AB52B8201DCFBE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyFunctionTracePath.ps1 by Sync-SharedUtilities [SHA256 26DCC1C64B22265ACD7AE6CF76E81456B25D7B909F8FC287DC8FD9665BB0C78F] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyFunctionTracePath
 {
@@ -40,6 +40,8 @@ Function Get-MyFunctionTracePath
 	# The folder must be a plain directory: a link or junction there (pre-created by an ordinary user) would redirect an elevated writer.
 	# When it is not, the returned path has an illegal character in its folder part, so a write fails like a missing folder does and
 	# nothing is ever written through the link (readers see "nothing captured"). A missing folder is created, then re-checked.
+	# Process-wide state (initialised here so callers under Set-StrictMode never read an unset variable).
+	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value } }
 	# (.NET attribute reads: they describe the link itself, never follow it, and do not depend on cmdlets.)
 	$Private:_attr = $null
 	Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
@@ -54,9 +56,41 @@ Function Get-MyFunctionTracePath
 		# SILENT-OK: still missing after the create attempt: the write fails like any missing folder, as before.
 		Catch { $Private:_attr = $null }
 	}
-	If ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	$Private:_bad = ($null -ne $Private:_attr -and (-not ($Private:_attr -band [System.IO.FileAttributes]::Directory) -or ($Private:_attr -band [System.IO.FileAttributes]::ReparsePoint)))
+	# Check-then-write race: the link check above is only stable when nobody else can replace the folder. An ELEVATED process
+	# therefore also requires the folder to be owned by SYSTEM/Administrators/TrustedInstaller (the owner of a folder can swap it for a
+	# link; Deploy-Modules and Protect-MyFunctionTraceFolder set that owner). A trusted verdict is cached per process; a non-elevated
+	# process skips this (it cannot be redirected into anything it could not already write). Unreadable owner = refuse.
+	If (-not $Private:_bad -and $null -ne $Private:_attr)
 	{
-		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Function-trace folder {0} is a link or not a folder: not writing there.' -f $Private:_folder) }
+		$Private:_hook = $Script:MyLogFolderTestHook
+		$Private:_elev = $false
+		If ($Private:_hook -and $Private:_hook.ContainsKey('Elevated')) { $Private:_elev = [Bool]$Private:_hook['Elevated'] }
+		Else
+		{
+			If ($null -eq $Script:MyLogIsElevated) { $Script:MyLogIsElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+			$Private:_elev = [Bool]$Script:MyLogIsElevated
+		}
+		If ($Private:_elev -and ($Private:_hook -or -not $Script:MyLogFolderTrusted -or -not $Script:MyLogFolderTrusted.ContainsKey($Private:_folder)))
+		{
+			$Private:_owner = $null
+			Try
+			{
+				If ($Private:_hook -and $Private:_hook.ContainsKey('OwnerSid')) { $Private:_owner = [String]$Private:_hook['OwnerSid'] }
+				Else { $Private:_owner = (Get-Acl -LiteralPath $Private:_folder -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value }
+			}
+			# SILENT-OK: an unreadable owner is judged untrusted (fails closed) just below.
+			Catch { $Private:_owner = $null }
+			If ($Private:_owner -in 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+			{
+				If (-not $Private:_hook) { If (-not $Script:MyLogFolderTrusted) { $Script:MyLogFolderTrusted = @{} }; $Script:MyLogFolderTrusted[$Private:_folder] = $true }
+			}
+			Else { $Private:_bad = $true }
+		}
+	}
+	If ($Private:_bad)
+	{
+		If (-not $Script:MyLogFolderRefused) { $Script:MyLogFolderRefused = $true; Write-Warning -Message ('Function-trace folder {0} is a link, not a folder, or (elevated) not owned by Administrators/SYSTEM: not writing there.' -f $Private:_folder) }
 		$Private:_folder = $Private:_folder + '|refused-link'
 	}
 

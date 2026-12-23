@@ -5,7 +5,7 @@
 		Initializes DNSSEC trust anchors from the default trust anchor file.
 
 	.DESCRIPTION
-		Loads the default DNSSEC trust anchors from the module's trust-anchors.json file and merges them with any anchors already held (for example from Add-DnssecTrustAnchor): neither side replaces the other.
+		Loads the default DNSSEC trust anchors from the module's trust-anchors.json file and merges them with any anchors already held (for example from Add-DnssecTrustAnchor): neither side replaces the other. Validation calls this every time the root keys are anchored, so the shipped anchors are always part of the trust set; there is no 'only my file' mode.
 	#>
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }

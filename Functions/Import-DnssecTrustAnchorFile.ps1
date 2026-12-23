@@ -12,7 +12,7 @@
 
 	.EXAMPLE
 		Import-DnssecTrustAnchorFile -Path .\trust-anchors.json
-		Loads the anchors in the file; for each zone in it they replace the anchors held in this session.
+		Loads the anchors in the file; for each zone in it they replace the anchors held in this session. Validation still merges the shipped anchors back in (Initialize-DnssecTrustAnchorFile runs before the root keys are anchored), so an imported file adds to the shipped anchors for validation and cannot remove them.
 	#>
 	param(
 		[string]$Path

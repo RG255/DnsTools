@@ -199,9 +199,11 @@
 			if (-not $zoneKeys.ContainsKey($parentZone)) {
 				Add-ReportEntry -Section 'ZONE VALIDATION' -Level 'WARNING' -Message "Parent zone $parentZone is not authenticated - cannot verify $childZone"
 				[void]$issues.Add("Cannot verify $childZone : parent zone $parentZone is not authenticated")
+				# Below a zone proven unsigned the child is unsigned too; anything else means the parent could not be established.
+				$parentUnsigned = $validatedZones.ContainsKey($parentZone) -and $validatedZones[$parentZone].Status -eq 'UNSIGNED'
 				$validatedZones[$childZone] = @{
 					Zone     = $childZone
-					Status   = 'UNSIGNED'
+					Status   = $(if ($parentUnsigned) {'UNSIGNED'} else {'ERROR'})
 					Reason   = "Parent zone $parentZone not authenticated"
 					Verified = $false
 				}
@@ -217,11 +219,12 @@
 
 			if ($dsResult.Status -ne 'Final') {
 				Add-ReportEntry -Section 'DS QUERY' -Level 'WARNING' -Message "DS query failed: $($dsResult.Reason)"
-				[void]$issues.Add("No DS records found for $childZone - zone may not be signed")
+				[void]$issues.Add("DS lookup for $childZone failed: $($dsResult.Reason)")
+				# A failed lookup says nothing about whether the zone is signed.
 				$validatedZones[$childZone] = @{
 					Zone     = $childZone
-					Status   = 'UNSIGNED'
-					Reason   = 'No DS records found'
+					Status   = 'ERROR'
+					Reason   = 'DS lookup failed'
 					Verified = $false
 				}
 				continue
@@ -234,11 +237,20 @@
 			# unsigned delegation (or a stripped DS - not distinguishable without an NSEC proof), never SECURE.
 			if ($dsRecords.Count -eq 0) {
 				Add-ReportEntry -Section 'DS QUERY' -Level 'WARNING' -Message "No DS records published for $childZone in $parentZone - delegation is not secured"
-				[void]$issues.Add("No DS records found for $childZone - zone may not be signed")
+				# Unsigned only when the parent proves the DS absent; an unproven "no DS" could be a stripped DS.
+				$absence = Test-DnssecDsAbsence -Zone $childZone -ParentZone $parentZone -ParentKeys $zoneKeys[$parentZone] -Response $dsResult.Response
+				$absenceStatus = 'ERROR'
+				$absenceReason = "No DS records and the absence is not proven: $($absence.Reason)"
+				if ($absence.Proven)
+				{
+					$absenceStatus = 'UNSIGNED'
+					$absenceReason = 'No DS records (absence proven by the parent)'
+				}
+				[void]$issues.Add("$childZone : $absenceReason")
 				$validatedZones[$childZone] = @{
 					Zone     = $childZone
-					Status   = 'UNSIGNED'
-					Reason   = 'No DS records found'
+					Status   = $absenceStatus
+					Reason   = $absenceReason
 					Verified = $false
 				}
 				continue
@@ -440,7 +452,10 @@
 		else {
 			Add-ReportEntry -Section 'TARGET VALIDATION' -Level 'ERROR' -Message "Target record validation: NOT SECURE ($($targetStatus.ToUpper()))"
 			Add-ReportEntry -Section 'TARGET VALIDATION' -Message "Reason: $($targetResult.Reason)"
-			[void]$issues.Add("Target record validation failed: $($targetResult.Reason)")
+			if ($targetStatus -in 'Insecure', 'Unsigned')
+			{[void]$issues.Add("Target record is not signed (not validated): $($targetResult.Reason)")}
+			else
+			{[void]$issues.Add("Target record validation failed: $($targetResult.Reason)")}
 		}
 	}
 	catch {
@@ -477,11 +492,12 @@
 
 	# Final verdict
 	# The verdict names what was found: only a failed signature or link is "broken"; an unsigned name is not an attack signal.
-	$errorZones = @($validatedZones.Values | Where-Object { $_.Status -eq 'ERROR' }).Count
-	$brokenZones = $bogusZones - $errorZones
+	$errorZones = @($validatedZones.Values | Where-Object { $_.Status -eq 'ERROR' -or $_.Status -eq 'UNANCHORED' }).Count
+	$brokenZones = @($validatedZones.Values | Where-Object { $_.Status -eq 'BOGUS' }).Count
 	$verdictKind = 'Inconclusive'
-	$notSigned = ($unsignedZones -gt 0) -or ($targetStatus -in 'Insecure', 'Unsigned')
-	if ($notSigned -and $targetStatus -notin 'Bogus', 'Indeterminate' -and $errorZones -eq 0)
+	# NOT SIGNED needs the target itself proven Insecure/Unsigned and no zone that could not be examined; a failed lookup is Inconclusive.
+	$notSigned = ($targetStatus -in 'Insecure', 'Unsigned')
+	if ($notSigned -and $errorZones -eq 0 -and $brokenZones -eq 0)
 	{$verdictKind = 'NotSigned'}
 	if ($brokenZones -gt 0 -or $targetStatus -eq 'Bogus')
 	{$verdictKind = 'Bogus'}

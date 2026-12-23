@@ -50,7 +50,8 @@
 		[hashtable]$Budget = $null
 	)
 
-	If (4 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
+	# Traced with -Option 5, 6 or 7 only: called once per record during proof checks.
+	If ((4 -band ($env:MyFunctionTraceEnabled -as [Int])) -and (Get-Command -Name Write-MyFunctionTrace -ErrorAction SilentlyContinue)) { Write-MyFunctionTrace }
 
 	try
 	{

@@ -129,12 +129,21 @@ InModuleScope DnsTools {
 				($result.Details -join ' ') | Should -Match 'Conflicting'
 			}
 
-			It 'keeps the cache per record: another record at the same owner and type does not inherit a result' {
+			It 'verifies each record on its own: another record at the same owner and type does not inherit a result' {
 				$good = Get-NsecRr 'c.com' 'z.com' @(1, 46, 47)
 				$forged = Get-NsecRr 'c.com' 'b.com' @(1, 46, 47)
 				$sigs = @(Get-SigRr $script:zk @($good) 'com')
 				(Test-DnssecDenialRecordSignature -Record $good -Rrsigs $sigs -Keys $script:zkRr -Zone 'com').Valid | Should -BeTrue
 				(Test-DnssecDenialRecordSignature -Record $forged -Rrsigs $sigs -Keys $script:zkRr -Zone 'com').Valid | Should -BeFalse
+			}
+
+			It 'uses the per-proof cache: a record used for two parts of one proof is verified once' {
+				Mock Test-DnssecDenialRecordSignature { [pscustomobject]@{ Valid = $true; Unsupported = $false; Reason = 'stub' } }
+				$records = @((Get-SoaRr 'com'), (Get-NsecRr 'com' 'com' @(1, 2, 6, 46, 47)))
+				$response = Get-Packet -Authority (Get-Signed $records $script:zk 'com') -Rcode 3
+				$result = Test-DnssecNegativeResponse -Response $response -QueryName 'b0.com' -QueryType 1 -RootServers '192.0.2.1'
+				$result.Status | Should -Be 'Secure' -Because ($result.Details -join ' ')
+				Should -Invoke Test-DnssecDenialRecordSignature -Times 1 -Exactly
 			}
 		}
 

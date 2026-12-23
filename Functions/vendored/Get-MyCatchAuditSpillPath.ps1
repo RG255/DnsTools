@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 D32E8D155B58EFF63AF58E38D0474887DD8E98B630503D60CA2BF07643D649CE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 85E9CB837B67F67B6307FE9E3C20BF5B28C91305B2FFBE050313A9BF646728CF] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditSpillPath
 {
@@ -48,6 +48,8 @@ Function Get-MyCatchAuditSpillPath
 	# Neither CatchAudit nor Spill may be a link or junction (see Get-MyFunctionTracePath): a link is refused by returning a path
 	# with an illegal character in its folder part, so a write fails like a missing folder and nothing goes through the link.
 	$Unsafe = $false
+	# Process-wide state (initialised here so callers under Set-StrictMode never read an unset variable).
+	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value } }
 	ForEach ($Dir in $Parent, $Folder)
 	{
 		# .NET attribute reads describe the link itself and never follow it.
@@ -67,6 +69,35 @@ Function Get-MyCatchAuditSpillPath
 			Catch { $Attr = $null }
 		}
 		If ($null -ne $Attr -and (-not ($Attr -band [System.IO.FileAttributes]::Directory) -or ($Attr -band [System.IO.FileAttributes]::ReparsePoint))) { $Unsafe = $true; Break }
+		# Check-then-write race (see Get-MyFunctionTracePath): an ELEVATED writer also requires each folder to be owned by
+		# SYSTEM/Administrators/TrustedInstaller (Deploy-Modules sets that owner); verdict cached per process; unreadable owner = refuse.
+		If ($null -ne $Attr -and -not $NoCreate)
+		{
+			$Hook = $Script:MyLogFolderTestHook
+			$Elev = $false
+			If ($Hook -and $Hook.ContainsKey('Elevated')) { $Elev = [Bool]$Hook['Elevated'] }
+			Else
+			{
+				If ($null -eq $Script:MyLogIsElevated) { $Script:MyLogIsElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+				$Elev = [Bool]$Script:MyLogIsElevated
+			}
+			If ($Elev -and ($Hook -or -not $Script:MyLogFolderTrusted -or -not $Script:MyLogFolderTrusted.ContainsKey($Dir)))
+			{
+				$Owner = $null
+				Try
+				{
+					If ($Hook -and $Hook.ContainsKey('OwnerSid')) { $Owner = [String]$Hook['OwnerSid'] }
+					Else { $Owner = (Get-Acl -LiteralPath $Dir -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value }
+				}
+				# SILENT-OK: an unreadable owner is judged untrusted (fails closed) just below.
+				Catch { $Owner = $null }
+				If ($Owner -in 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+				{
+					If (-not $Hook) { If (-not $Script:MyLogFolderTrusted) { $Script:MyLogFolderTrusted = @{} }; $Script:MyLogFolderTrusted[$Dir] = $true }
+				}
+				Else { $Unsafe = $true; Break }
+			}
+		}
 	}
 	# Readers (-NoCreate: the importer, the reader, the ACL helper) get the real path and judge links themselves; no warning here, the
 	# writer's own spill-failure warning covers the refusal.

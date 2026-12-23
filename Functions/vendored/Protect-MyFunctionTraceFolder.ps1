@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 6C709C363429FD943B17A99F01B8336BCB9186A1569371234388DD82960548B8] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 87518FBC47B63453A3DF6B667E5838DC8FD713C00AB9C7BDA0D463A9255BCBFB] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Protect-MyFunctionTraceFolder
 {
@@ -140,6 +140,9 @@ Function Protect-MyFunctionTraceFolder
 			If (-not (Test-Path -LiteralPath $Path)) { $null = New-Item -Path $Path -ItemType Directory -Force }
 			& icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(RX,WD)' '*S-1-3-0:(OI)(IO)(M)' | Out-Null
 			If ($LASTEXITCODE -ne 0) { Throw ('icacls failed on {0} (exit {1})' -f $Path, $LASTEXITCODE) }
+			# Administrators own the folder: the owner could swap it for a link, and elevated log writers refuse a folder not owned by them.
+			& icacls.exe $Path /setowner '*S-1-5-32-544' /C /Q | Out-Null
+			If ($LASTEXITCODE -ne 0) { Throw ('icacls could not set the owner of {0} to Administrators (exit {1})' -f $Path, $LASTEXITCODE) }
 			If (@(Get-ChildItem -LiteralPath $Path -File -Force).Count -gt 0)
 			{ & icacls.exe (Join-Path -Path $Path -ChildPath '*') /reset /C /Q | Out-Null }
 			$Private:_after = @(Get-TraceFolderProblem -Folder $Path -SkipFiles $false)

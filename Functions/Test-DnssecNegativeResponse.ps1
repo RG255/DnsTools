@@ -96,6 +96,8 @@
 		# One SOA RRset: records for other owners are ignored for the signature check below.
 		$soa = @($soa | Where-Object -FilterScript { $_.Name.TrimEnd('.').ToLower() -eq $zone })
 
+		if ($null -ne $Budget -and -not $Cache.ContainsKey('#budget'))
+		{$Cache['#budget'] = $Budget}
 		$trust = Get-DnssecTrustedKey -Zone $zone -RootServers $RootServers -Cache $Cache
 		if ($trust.Status -ne 'Secure')
 		{

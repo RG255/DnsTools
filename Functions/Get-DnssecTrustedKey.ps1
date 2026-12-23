@@ -64,7 +64,7 @@
 		# Each zone is resolved by a flat helper that returns directly; the result is cached here once.
 		$result = $null
 		if ($bare -eq '')
-		{$result = Get-DnssecRootTrust -RootServers $RootServers}
+		{$result = Get-DnssecRootTrust -RootServers $RootServers -Cache $Cache}
 		if ($bare -ne '')
 		{$result = Get-DnssecChildTrust -Bare $bare -CacheKey $cacheKey -RootServers $RootServers -Cache $Cache}
 
@@ -85,7 +85,8 @@ function Get-DnssecRootTrust
 	# Root: anchor the DNSKEY RRset. Internal to Get-DnssecTrustedKey (flat early returns, no else chains).
 	[CmdletBinding()]
 	param(
-		[string[]]$RootServers
+		[string[]]$RootServers,
+		[hashtable]$Cache = @{}
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
@@ -127,7 +128,7 @@ function Get-DnssecRootTrust
 		if ($anchored.Count -eq 0)
 		{return New-DnssecTrustResult -Status 'Bogus' -Reason 'No root DNSKEY matches a configured trust anchor' -Keys @() -Ds @()}
 
-		$sigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $sigs -KeyRecords $anchored -ZoneName ''
+		$sigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $sigs -KeyRecords $anchored -ZoneName '' -Budget $Cache['#budget']
 		# A root signature made with an algorithm we cannot verify means we can say nothing about the root (the root cannot be
 		# "unsigned"), so that is Indeterminate rather than Bogus.
 		if (-not $sigCheck.Valid -and $sigCheck.Unsupported)
@@ -188,13 +189,13 @@ function Get-DnssecChildTrust
 		{
 			# No DS: an unsigned delegation - but only if the parent PROVES it. An unproven "no DS" could be a
 			# stripped DS, so it is Indeterminate, never Insecure.
-			$absence = Test-DnssecDsAbsence -Zone $Bare -ParentZone $parent -ParentKeys $parentTrust.Dnskeys -Response $dsResult.Response
+			$absence = Test-DnssecDsAbsence -Zone $Bare -ParentZone $parent -ParentKeys $parentTrust.Dnskeys -Response $dsResult.Response -Budget $Cache['#budget']
 			if ($absence.Proven)
 			{return New-DnssecTrustResult -Status 'Insecure' -Reason "'$CacheKey' is an insecure delegation: $($absence.Reason)" -Keys @() -Ds @()}
 			return New-DnssecTrustResult -Status 'Indeterminate' -Reason "No DS records published for '$CacheKey' and the absence is not proven: $($absence.Reason)" -Keys @() -Ds @()
 		}
 
-		$dsSigCheck = Test-DnssecRrsetSignature -Rrset $dsRecords -Rrsigs $dsSigs -KeyRecords $parentTrust.Dnskeys -ZoneName $parent
+		$dsSigCheck = Test-DnssecRrsetSignature -Rrset $dsRecords -Rrsigs $dsSigs -KeyRecords $parentTrust.Dnskeys -ZoneName $parent -Budget $Cache['#budget']
 		# RFC 4035 5.2: a parent signature we cannot verify makes the delegation unsigned for us (Insecure), not an attack.
 		if (-not $dsSigCheck.Valid -and $dsSigCheck.Unsupported)
 		{return New-DnssecTrustResult -Status 'Insecure' -Reason "The DS RRset for '$CacheKey' is signed with an algorithm this module cannot verify; treated as unsigned (RFC 4035 section 5.2): $($dsSigCheck.Reason)" -Keys @() -Ds $dsRecords}
@@ -221,7 +222,7 @@ function Get-DnssecChildTrust
 		if ($dsMatched.Count -eq 0)
 		{return New-DnssecTrustResult -Status 'Bogus' -Reason "No DNSKEY in '$CacheKey' is authenticated by its DS records (secure delegation failure)" -Keys @() -Ds $dsRecords}
 
-		$keySigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $keySigs -KeyRecords $dsMatched -ZoneName $Bare
+		$keySigCheck = Test-DnssecRrsetSignature -Rrset $keys -Rrsigs $keySigs -KeyRecords $dsMatched -ZoneName $Bare -Budget $Cache['#budget']
 		# Too-small keys excuse a failed signature only when every DS record names a key that is present and none of those
 		# keys can be used; otherwise a stripped strong key would downgrade the zone.
 		$onlyWeakKeys = $true
