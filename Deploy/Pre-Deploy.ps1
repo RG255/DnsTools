@@ -16,14 +16,17 @@ $baseline = Join-Path -Path $PSScriptRoot -ChildPath '..\Helpers\RootHints-Cache
 
 try
 {
-	$result = . $helper
+	# The helper returns the saved list when the download fails; it sets this variable only after a good download.
+	$script:DnsRootHintsVerified = $null
+	$null = . $helper
+	$result = $script:DnsRootHintsVerified
 	if ($result -and $result.RootServerAddresses)
 	{
 		$result | Export-Clixml -LiteralPath $baseline -Force
 		Write-Host ('  root hints baseline refreshed ({0} addresses).' -f @($result.RootServerAddresses).Count) -ForegroundColor Green
 	}
 	else
-	{Write-Warning '  root hints fetch returned nothing - baseline kept as-is.'}
+	{Write-Warning '  root hints could not be downloaded - baseline kept as-is.'}
 }
 catch
 {Write-Warning ('  root hints baseline NOT refreshed (kept existing): {0}' -f $_.Exception.Message)}

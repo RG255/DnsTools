@@ -1,5 +1,37 @@
 # DnsTools Changelog
 
+## v0.9.9
+
+Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.9). Fixes from an outside code review of 0.9 (findings 62 to 68 and four smaller points); each item was checked against the code first.
+
+### Fixes
+- Import: nothing is written to the module folder any more. A copy downloaded from GitHub has no empty folders, and importing it as a standard user gave two "Access denied" errors.
+- The manifest names the GitHub release (`PrivateData.Release`), because the folder keeps the module version.
+- README: says what to install to run the tests: Pester 5, because the Pester 3.4.0 that comes with Windows cannot run them.
+- README: one command installs or updates the module from the release zip, for PowerShell 7 and Windows PowerShell 5.1, and the reasons for installing it this way. `Tests\60-ReadmeInstall.Tests.ps1` runs that command on scratch folders. The PowerShell versions it was tested on are listed.
+- Zone check (406): after a failed lookup for a zone in the middle of the path, `Test-DnssecValidation` reports the zones below it as inconclusive instead of a broken chain.
+- Zone check (317): an unsigned domain is no longer reported as Bogus after a failed lookup.
+- DoH and DoT (318): a good certificate is accepted when the server leaves out an intermediate that Windows can find.
+- Answers (319): a DNS error code without a text no longer makes the whole answer fail.
+- DNSSEC (320, 321): a zone that uses only SHA-1 is reported as treated as unsigned, not as broken; a failed DNSKEY lookup is reported as "could not be checked", not as a broken chain of trust.
+- Root hints (322): saving works when the file arrives as bytes.
+- Nameservers (323): the IPv4 address is kept when the IPv6 query fails.
+- Deploy step (324): "refreshed" is shown only when the download succeeded.
+- Display (62): a record type with no display code of its own (HTTPS, SVCB, CDS, CDNSKEY, NSEC3PARAM, SMIMEA, HINFO, LOC, AFSDB, WKS, SPF, TKEY, TSIG and unknown numbers) threw in the formatter on a property that does not exist, and the per-server catch turned that into "Server-set cycle detected". It now shows `RDataLength` and `RData` (hex). A formatter fault is reported as `BailOut` ("The answer was received but could not be formatted") and no longer looks like a failed server. The unused `Format-DnsResponse` was removed.
+- Names (63): `Resolve-DnsIterative` has an internal `-FromReply` switch, set by every internal caller whose name comes from a reply (alias targets, zone names in `Test-DnsZoneApex`, the DS and DNSKEY lookups of the trust chain). Such a name is checked only against the limits of DNS (labels 1 to 63 bytes, 255 in all, counted on the split labels). A typed name may now also use an underscore anywhere in a label and a slash (`0/25.2.0.192.in-addr.arpa`). Every result object has both `Reason` and `Message`. Nameserver names from referrals do not go through the name check at all (`Resolve-NameserverAddress` queries directly), so only the alias and zone-name callers were affected.
+- Denial proofs (64): an NSEC whose next name is below the tested name proves that the name exists (an empty non-terminal) and no longer counts as covering it, for the query name, the wildcard name and the next closer name. `Test-DnssecNegativeResponse` now uses `Test-DnssecNsecSpan` instead of its own copy. `Test-DnssecDsAbsence` is unchanged: such an NSEC still proves that no DS exists at that name.
+- IPv6 (65): the TCP fallback and DoT now create the socket through the new internal `New-DnsTcpClient`: the family of an IP address is used; for a host name PowerShell 7 keeps its dual-mode default and Windows PowerShell 5.1 resolves the name and uses an IPv6 socket only when the name has no IPv4 address.
+- Root hints (66): a downloaded list with fewer than 10 servers or addresses, or with an invalid address, counts as a failed download (warning, shipped list used, user cache not written, "differs" flag not set). The download limit is 10 seconds.
+- Reverse names (67): `-IPAddr 10.1` gives `1.0.0.10.in-addr.arpa` (built from the parsed address); `-Verbose` says how the address was read.
+- EDNS (68): the `EDNS` property is now filled from the reply's OPT record (it never was), with Extended DNS Errors (RFC 8914: `InfoCode`, `ExtraText` with control characters escaped). `RCode` shows the full code (extended * 16 + header). An extended error code (BADVERS and others) makes the resolver treat the server as faulty and try the next one.
+- TXT, URI and CAA text is shown as text when it is ASCII or valid UTF-8; control characters, other bytes and the backslash are shown as `\DDD`, and `ToWire()` gives back the original bytes (new internal class `DnsText`).
+- An NSEC3 record with unknown flag bits no longer fails the whole reply: it is kept as raw data with no typed object (RFC 5155), so no proof can use it; a proof that needed it fails (`Bogus`, "n NSEC3 record(s) were ignored").
+- `Test-DnsZoneApex` keeps its settled answers in the cache of the validation in progress; a failed lookup is not kept.
+- `Test-DnssecChain` (returned Valid with no signatures; used only by tests) was removed together with its tests.
+
+### Tests
+- `Tests\59-ImportWritesNothing.Tests.ps1` imports a copy without the empty folders.
+- `Tests\57-ReviewFindings62To68.Tests.ps1` covers each of the above. The root-hints test in `35-AmendedReviewFixes.Tests.ps1` now uses a ten-server list; the reserved-flags test in `52-AuditNsec3AndStrictDoh.Tests.ps1` now expects the record to be ignored.
 ## v0.9.8
 
 Patch release inside the 0.9 folder (the manifest version stays `0.9`; the tag is v0.9.8). Fixes from an external code review of v0.9.7; each item was checked against the code first.

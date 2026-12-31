@@ -37,7 +37,10 @@ function ConvertTo-ReverseDnsName {
 
 	if ($ip.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
 		# IPv4: reverse the octets and append in-addr.arpa
-		$octets = $IPAddress.Split('.')
+		# Built from the parsed address: a short form such as 10.1 means 10.0.0.1.
+		if ($ip.ToString() -ne $IPAddress.Trim())
+		{Write-Verbose -Message "'$IPAddress' is read as the address $($ip.ToString())"}
+		$octets = $ip.GetAddressBytes()
 		[array]::Reverse($octets)
 		return ($octets -join '.') + '.in-addr.arpa'
 	}

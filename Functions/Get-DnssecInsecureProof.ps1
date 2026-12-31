@@ -52,7 +52,9 @@
 		for ($i = $labels.Count - 1; $i -ge 0; $i--)
 		{
 			$candidate = ($labels[$i..($labels.Count - 1)] -join '.')
-			if (-not (Test-DnsZoneApex -Name $candidate -RootServers $RootServers))
+			# After a failed lookup the name may still be a zone: the DS lookup at its parent decides, or the walk ends as Indeterminate.
+			$lookupFailed = $false
+			if (-not (Test-DnsZoneApex -Name $candidate -RootServers $RootServers -Cache $Cache -LookupFailed ([ref]$lookupFailed)) -and -not $lookupFailed)
 			{continue}
 
 			$trust = Get-DnssecTrustedKey -Zone $candidate -RootServers $RootServers -Cache $Cache

@@ -136,13 +136,25 @@
 	# Step 2: Build zone path
 	$fqdn = $Name.TrimEnd('.').ToLower()
 	$labels = [DnsBinaryWriter]::SplitName($fqdn)
+	# One cache for the zone-path lookups and the trust chain of this validation.
+	$trustCache = @{}
 	$zones = @('.')
+	# The next zone below a name whose lookup failed: its real parent may be that name, so the parent's keys prove nothing about it.
+	$parentUnknown = @{}
+	$skippedName = ''
 	for ($i = $labels.Count - 1; $i -ge 0; $i--) {
 		$zoneName = ($labels[$i..($labels.Count - 1)] -join '.') + '.'
 		# 0.8: only real zone apexes belong in the path. A host name such as www.example.com is not a zone, and
 		# asking for its DS made every host name fail ("chain of trust is broken") on a correctly signed domain.
-		if (Test-DnsZoneApex -Name $zoneName -RootServers $RootServers) {
+		$lookupFailed = $false
+		if (Test-DnsZoneApex -Name $zoneName -RootServers $RootServers -Cache $trustCache -LookupFailed ([ref]$lookupFailed)) {
 			$zones += $zoneName
+			if ($skippedName) { $parentUnknown[$zoneName] = $skippedName; $skippedName = '' }
+		}
+		elseif ($lookupFailed) {
+			$skippedName = $zoneName
+			Add-ReportEntry -Section 'ZONE PATH' -Level 'WARNING' -Message "Could not find out whether $zoneName is a zone (SOA lookup failed) - skipped"
+			[void]$issues.Add("SOA lookup for $zoneName failed, so it is not known whether it is a zone")
 		}
 		else {
 			Add-ReportEntry -Section 'ZONE PATH' -Message "$zoneName is not a zone apex (no SOA of its own) - skipped"
@@ -157,7 +169,6 @@
 	# DNSKEYs authenticated so far, by zone. A child's DS RRset must be signed by its PARENT's keys, so the
 	# parent has to be in here before the child can be verified.
 	$zoneKeys = @{}
-	$trustCache = @{}
 
 	# Root: 0.8 - the root DNSKEY RRset must actually match a configured trust anchor and be signed by it.
 	# Before 0.8 the root was declared TRUSTED unconditionally (even with no anchors configured).
@@ -194,6 +205,17 @@
 		Add-ReportEntry -Section 'ZONE VALIDATION' -Message "Validating zone: $childZone (parent: $parentZone)"
 
 		try {
+			if ($parentUnknown.ContainsKey($childZone)) {
+				Add-ReportEntry -Section 'ZONE VALIDATION' -Level 'WARNING' -Message "$childZone cannot be verified: it is not known whether $($parentUnknown[$childZone]) is its parent zone"
+				[void]$issues.Add("Cannot verify $childZone : the lookup for $($parentUnknown[$childZone]) failed")
+				$validatedZones[$childZone] = @{
+					Zone     = $childZone
+					Status   = 'ERROR'
+					Reason   = "Lookup for $($parentUnknown[$childZone]) failed, so the parent zone is not known"
+					Verified = $false
+				}
+				continue
+			}
 			# Query for DS records in parent zone
 			# 0.8: a child can only be verified through its parent's authenticated keys.
 			if (-not $zoneKeys.ContainsKey($parentZone)) {
@@ -260,12 +282,14 @@
 			# forged DS proves nothing about the child's keys.
 			$dsSigCheck = Test-DnssecRrsetSignature -Rrset $dsRecords -Rrsigs @($dsResult.Response.Answers | Where-Object { $_.Type -eq 46 }) -KeyRecords $zoneKeys[$parentZone] -ZoneName $parentZone
 			if (-not $dsSigCheck.Valid) {
-				Add-ReportEntry -Section 'DS QUERY' -Level 'ERROR' -Message "DS RRset is not validly signed by parent ${parentZone}: $($dsSigCheck.Reason)"
+				# A parent signature that cannot be checked makes the zone unsigned for this check, not broken (RFC 4035 5.2).
+				$unusable = [bool]($dsSigCheck.PSObject.Properties['Unsupported'] -and $dsSigCheck.Unsupported)
+				Add-ReportEntry -Section 'DS QUERY' -Level $(if ($unusable) {'WARNING'} else {'ERROR'}) -Message "DS RRset is not validly signed by parent ${parentZone}: $($dsSigCheck.Reason)"
 				[void]$issues.Add("DS RRset for $childZone not validly signed by $parentZone : $($dsSigCheck.Reason)")
 				$validatedZones[$childZone] = @{
 					Zone     = $childZone
-					Status   = 'BOGUS'
-					Reason   = 'DS RRset not validly signed by parent'
+					Status   = $(if ($unusable) {'UNSIGNED'} else {'BOGUS'})
+					Reason   = $(if ($unusable) {'DS RRset signed with an algorithm that is not accepted'} else {'DS RRset not validly signed by parent'})
 					Verified = $false
 				}
 				continue
@@ -277,6 +301,23 @@
 				Add-ReportEntry -Section 'DS DETAILS' -Message "DS: KeyTag=$($dsData.KeyTag), Algorithm=$($dsData.Algorithm), DigestType=$($dsData.DigestType), Digest=$(Format-HexString $dsData.Digest)"
 			}
 
+			# RFC 4035 5.2: when every DS uses an algorithm or digest type that is not accepted (such as SHA-1), the zone counts as unsigned.
+			$usableDs = @($dsRecords | Where-Object {
+					$dsData = $_.RDataObject
+					$dsData.DigestType -ne 0 -and (Test-DnssecAlgorithmSupported -Algorithm ([int]$dsData.Algorithm)) -and (Test-DnssecAlgorithmSupported -DigestType ([int]$dsData.DigestType))
+				})
+			if ($usableDs.Count -eq 0) {
+				Add-ReportEntry -Section 'DS QUERY' -Level 'WARNING' -Message "All DS records for $childZone use an algorithm or digest type that is not accepted - treated as unsigned"
+				[void]$issues.Add("$childZone : no DS record with an accepted algorithm and digest type")
+				$validatedZones[$childZone] = @{
+					Zone     = $childZone
+					Status   = 'UNSIGNED'
+					Reason   = 'No DS record with an accepted algorithm and digest type (RSA/SHA-1 and DS digest type 1 are not accepted)'
+					Verified = $false
+				}
+				continue
+			}
+
 			# Query for DNSKEY records in child zone
 			Add-ReportEntry -Section 'DNSKEY QUERY' -Message "Querying DNSKEY records for $childZone"
 			$dnskeyResult = Resolve-DnsIterative -name $childZone -type 48 -RootServers $RootServers -Raw
@@ -284,10 +325,11 @@
 			if ($dnskeyResult.Status -ne 'Final') {
 				Add-ReportEntry -Section 'DNSKEY QUERY' -Level 'ERROR' -Message "DNSKEY query failed: $($dnskeyResult.Reason)"
 				[void]$issues.Add("Failed to retrieve DNSKEY for $childZone")
+				# A failed lookup is not a broken signature.
 				$validatedZones[$childZone] = @{
 					Zone     = $childZone
-					Status   = 'BOGUS'
-					Reason   = 'DNSKEY query failed'
+					Status   = 'ERROR'
+					Reason   = 'DNSKEY lookup failed'
 					Verified = $false
 				}
 				continue
@@ -306,9 +348,9 @@
 
 			# Validate DS -> DNSKEY matching
 			Add-ReportEntry -Section 'DS-DNSKEY VALIDATION' -Message "Validating DS records match DNSKEY records"
-			$dsValidation = Test-DnssecDsForDnskey -DsRrset $dsRecords -DnskeyRrset $dnskeyRecords -ChildZoneName $childZone
+			$dsValidation = Test-DnssecDsForDnskey -DsRrset $usableDs -DnskeyRrset $dnskeyRecords -ChildZoneName $childZone
 
-			$dsMatchedKeys = @(Get-DnssecDsMatchedKey -DsRecords $dsRecords -DnskeyRecords $dnskeyRecords -Zone $childZone)
+			$dsMatchedKeys = @(Get-DnssecDsMatchedKey -DsRecords $usableDs -DnskeyRecords $dnskeyRecords -Zone $childZone)
 			$matchedDs = @($dsValidation | Where-Object { $_.Valid })
 			if ($dsMatchedKeys.Count -eq 0) { $matchedDs = @() }
 			if ($matchedDs -and $matchedDs.Count -gt 0) {
@@ -380,11 +422,14 @@
 				}
 				else {
 					Add-ReportEntry -Section 'RRSIG VALIDATION' -Level 'ERROR' -Message 'No valid signatures found'
-					[void]$issues.Add("RRSIG validation failed for $childZone")
+					# Keys or signatures that cannot be checked at all make the zone unsigned, not broken; the trust walk makes that distinction.
+					$zoneTrust = Get-DnssecTrustedKey -Zone $childZone -RootServers $RootServers -Cache $trustCache
+					$unusable = ($zoneTrust.Status -eq 'Insecure')
+					[void]$issues.Add($(if ($unusable) {"$childZone is treated as unsigned: $($zoneTrust.Reason)"} else {"RRSIG validation failed for $childZone"}))
 					$validatedZones[$childZone] = @{
 						Zone     = $childZone
-						Status   = 'BOGUS'
-						Reason   = 'No valid signatures'
+						Status   = $(if ($unusable) {'UNSIGNED'} else {'BOGUS'})
+						Reason   = $(if ($unusable) {$zoneTrust.Reason} else {'No valid signatures'})
 						Verified = $false
 					}
 					continue

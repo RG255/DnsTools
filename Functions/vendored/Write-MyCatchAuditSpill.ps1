@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 4D2C3510241C65039B652D231DEBE58BF780387F6B0C63A0137487C9132B39AB] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 1A89BB537C658D4C50373BC650CDBF8470CC4CDFFC3C952799EC97230DBB288C] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Write-MyCatchAuditSpill
 {
@@ -45,7 +45,7 @@ Function Write-MyCatchAuditSpill
 
 		# Strict-mode safe: create the counters read below (as $null) when they were never set.
 		ForEach ($GlobalName in @('MyCatchAuditSpillDropped', 'MyCatchAuditSpillLines', 'MyCatchAuditSpillBytes'))
-		{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+		{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null -WhatIf:$false -Confirm:$false } }
 
 		$Line = $JsonLine
 		If ($Line.Length -gt ($MaxLineChars - 1000))
@@ -63,7 +63,7 @@ Function Write-MyCatchAuditSpill
 		{ $Global:MyCatchAuditSpillDropped = 1 + [Int]$Global:MyCatchAuditSpillDropped; Return $false }
 
 		$Path = Get-MyCatchAuditSpillPath -File
-		Add-Content -LiteralPath $Path -Value $Line -Encoding utf8 -ErrorAction Stop
+		Add-Content -LiteralPath $Path -Value $Line -Encoding utf8 -WhatIf:$false -Confirm:$false -ErrorAction Stop
 		$Global:MyCatchAuditSpillLines = 1 + [Int]$Global:MyCatchAuditSpillLines
 		$Global:MyCatchAuditSpillBytes = $LineBytes + [Int64]$Global:MyCatchAuditSpillBytes
 		Return $true

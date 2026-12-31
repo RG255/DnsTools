@@ -292,7 +292,10 @@ function Invoke-RootHintsBaselineMain
 
 	$ErrorActionPreference = 'Stop'
 	try
-	{$text = [string](Invoke-WebRequest -Uri 'https://www.internic.net/domain/named.root' -UseBasicParsing -TimeoutSec 30).Content}
+	{
+		# Content is text or bytes, depending on the type the web server gives; this reads both.
+		$text = -join [char[]](Invoke-WebRequest -Uri 'https://www.internic.net/domain/named.root' -UseBasicParsing -TimeoutSec 30).Content
+	}
 	catch
 	{
 		Write-RootHintsUpdateLog -HelpersPath $HelpersPath -Message ('Could not download named.root: {0}' -f $_.Exception.Message)

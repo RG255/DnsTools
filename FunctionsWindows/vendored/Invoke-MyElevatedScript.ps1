@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Invoke-MyElevatedScript.ps1 by Sync-SharedUtilities [SHA256 4705766082D855EF1B0F914C56AB19FB873C1B088639E9AC61ED4A37D91962AD] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Invoke-MyElevatedScript.ps1 by Sync-SharedUtilities [SHA256 FEC7BE032D98CF8DD45291D1D3A647F199489908BCAF54C764162196CCC5CDC1] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function New-MyDirectoryWithAcl
 {
 	# Creates a directory WITH its security descriptor in one call, so there is no moment when it exists with inherited permissions.
@@ -124,9 +124,11 @@ Function Remove-MyStaleWorkFolder
 			if ($Dir.Name -notmatch '^Invoke-MyElevatedScript-[0-9a-f]{32}$') { continue }
 			if ($Dir.LastWriteTime -gt (Get-Date).AddDays(-1)) { continue }
 			if (($Dir.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+			# SILENT-OK: a left-over folder that cannot be removed now is tried again by the next run.
 			try { [System.IO.Directory]::Delete($Dir.FullName, $true) } catch { $null = $_ }
 		}
 	}
+	# SILENT-OK: housekeeping of old folders only; a normal user may not list them, and nothing depends on it.
 	catch
 	{
 		$null = $_

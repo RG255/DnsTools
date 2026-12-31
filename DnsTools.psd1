@@ -58,6 +58,8 @@
 			ProjectUri = 'https://github.com/RG255/DnsTools'
 		}
 		ModuleName = 'DnsTools'
+		# The GitHub release: the folder and ModuleVersion stay the same for every x.y.n release.
+		Release    = '0.9.9'
 		ModuleVars = @{
 			''      = @{
 				1 = 'Define-Variables.ps1'

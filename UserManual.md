@@ -72,7 +72,9 @@ Resolve-DnsIterative -Name <domain> -DualStack
 
 **Other**: HINFO, LOC, RP, AFSDB, WKS, SPF, TKEY, TSIG, ANY
 
-**Note**: PTR is only available via the `-IPAddr` parameter, not `-Type`.
+**Note**: PTR is only available via the `-IPAddr` parameter, not `-Type`. `-IPAddr` reads a short IPv4 form such as `10.1` as the address it means (`10.0.0.1`); `-Verbose` says so.
+
+**Note**: A record with no display code of its own (for example HTTPS, SVCB, CDS, CDNSKEY, NSEC3PARAM, HINFO or an unknown type number) shows `RDataLength` and `RData` (the bytes as hex). TXT, URI and CAA text is shown as is when it is ASCII or valid UTF-8; control characters, other bytes and the backslash are shown as `\DDD` (decimal).
 
 **Note**: Types with full structured RDATA decoding (named fields in the result, not just raw
 bytes) include the core and DNSSEC types plus SSHFP, TLSA, RP, IPSECKEY, and OPENPGPKEY. RP,
@@ -85,8 +87,8 @@ IPSECKEY, and OPENPGPKEY were added in 0.5: RP exposes `MailBox`/`TxtDomain`; IP
 The iterative resolver bootstraps from the root servers. **Importing the module makes no network request**:
 the root list is loaded the first time a query needs it (iterative lookups and DNSSEC validation; a `-DoT` or
 `-DoH` lookup without `-ValidateDnssec` never loads it). At that point DnsTools fetches the current
-`named.root` from internic over HTTPS (TLS-authenticated, 30 second timeout) and uses it directly, for the rest of
-the session. When that fetch fails (offline / blocked) it falls back, in order, to:
+`named.root` from internic over HTTPS (TLS-authenticated, 10 second timeout) and uses it directly, for the rest of
+the session. A download that is too short (fewer than 10 servers or addresses) or holds an invalid address counts as a failed fetch: nothing from it is used or saved. When that fetch fails (offline / blocked) it falls back, in order, to:
 
 1. the **shipped baseline** `Helpers\RootHints-Cache.xml` - admin-only, the trusted offline anchor, and
 2. a writable per-user runtime cache at `%LOCALAPPDATA%\DnsTools\RootHints-Cache.xml`, whose addresses are
@@ -181,7 +183,7 @@ Resolve-DnssecChain -Name cloudflare.com -Type A
 Test-DnssecValidation -Name www.cloudflare.com
 ```
 
-`Test-DnssecValidation` ends with one verdict, also returned as the `Verdict` property: `PASSED` (everything secure), `FAILED - Chain of trust is broken` (a signature or link failed: `Bogus`), `NOT SIGNED` (the name itself is proven not protected by DNSSEC: `Insecure`, not an attack signal; given only when no lookup in the chain failed) or `INCONCLUSIVE` (the result could not be established, for example a failed DS lookup or a missing DS that the parent does not prove absent). `Format-DnssecResult` labels a result the same way and calls only a `Bogus` result BOGUS.
+`Test-DnssecValidation` ends with one verdict, also returned as the `Verdict` property: `PASSED` (everything secure), `FAILED - Chain of trust is broken` (a signature or link failed: `Bogus`), `NOT SIGNED` (the name itself is proven not protected by DNSSEC: `Insecure`, not an attack signal; given only when no lookup in the chain failed) or `INCONCLUSIVE` (the result could not be established, for example a failed DS lookup, a zone whose parent is not known because the lookup of the name above it failed, or a missing DS that the parent does not prove absent). `Format-DnssecResult` labels a result the same way and calls only a `Bogus` result BOGUS.
 
 `Resolve-Dnssec` returns an object with these properties:
 
@@ -371,7 +373,7 @@ others); while a site's own certificate is expired the checks for that site repo
 | `RCode` | Response code, e.g., "NOERROR(0)", "NXDOMAIN(3)" |
 | `AnswerCount` | Number of answer records |
 | `Answers` | Array of formatted answer records |
-| `EDNS` | EDNS/OPT information if present |
+| `EDNS` | EDNS/OPT information if the reply carried an OPT record: `Version`, `UdpPayloadSize`, `Flags`, `ExtendedRCode` and `ExtendedErrors` (the Extended DNS Errors of RFC 8914: `InfoCode` and `ExtraText`, shown with control characters escaped as `\DDD`) |
 
 Names read from DNS answers are shown in master-file presentation format (RFC 4343): a dot inside a label is written `\.`, a
 backslash `\\`, and any byte outside 0x21-0x7E as `\DDD` (decimal), so two different labels never render as the same text.
@@ -495,8 +497,10 @@ A CNAME loop (a -> b -> a) or an unusually long chain. The resolver stops at 8 l
 ### Invalid DNS name syntax
 The `-Name` parameter validates DNS name syntax. Ensure:
 - Labels are 1-63 characters
-- Only alphanumeric characters and hyphens
+- Only letters, digits, underscore and slash in a label (for example `_dmarc` or `0/25.2.0.192.in-addr.arpa`), with hyphens only inside the label
 - No consecutive dots
+
+Names that DnsTools reads from replies (alias targets, zone names) are checked only against the limits of DNS itself (labels 1-63 bytes, 255 bytes in all).
 
 ### Invalid IP address syntax
 The `-IPAddr` parameter validates IP address format:
@@ -522,7 +526,7 @@ Not an error. `Insecure` means the domain (or part of the answer) is provably in
 signatures and its zone is provably unsigned. An answer without signatures that cannot be proven either way is `Indeterminate`.
 
 ### No EDNS in output
-Not all servers respond with EDNS/OPT records. EDNS info appears only when the server includes it.
+Not all servers respond with EDNS/OPT records. The `EDNS` property appears only when the reply carries an OPT record. When it does, `RCode` is the full response code (extended code * 16 + header code, for example `BADVERS(16)`); a server that answers with an extended error code is treated as faulty and the next server is tried.
 
 ### DoT/DoH Transport Errors
 If using `-DoT` or `-DoH` fails with "Transport error":
@@ -594,6 +598,7 @@ The trace log is `%ProgramData%\FunctionTrace\FunctionTrace.log`. Use `Get-Help 
 
 ## Version History
 
+- **0.9.9**: fixes from an outside review. Record types with no display code (HTTPS, SVCB, CDS, ...) show their data as hex instead of failing; names from replies and typed names with an underscore or slash are accepted; an NSEC that points below a name no longer counts as denying it; TCP and DoT to IPv6 work in Windows PowerShell 5.1; an unusable downloaded root list is refused; `-IPAddr 10.1` is read as 10.0.0.1; the `EDNS` property is shown with Extended DNS Errors; TXT, URI and CAA text keeps its bytes.
 - **0.9.8**: fixes from an external review of 0.9.7. `Test-DnssecValidation` says NOT SIGNED only when the name itself is proven unsigned and every lookup in the chain worked; a failed lookup or an unproven missing DS is INCONCLUSIVE. Signed wildcard aliases validate through `Resolve-Dnssec` too, the signature budget covers the whole trust chain, and the DoT handshake obeys the overall timeout.
 - **0.9.7**: fixes from an external review of 0.9.6. A forged NSEC / NSEC3 record can no longer inherit the signature result of a genuine record with the same owner (two different records at one owner are now `Bogus`), and a signed wildcard NSEC can no longer be renamed to prove a denial for another name; CNAME chains keep the denial records of every hop; an unsigned CNAME that is exactly the substitution of a validated DNAME is accepted; DoH never follows redirects; one signature-check budget and a per-RRset limit apply to a whole validation; TCP and DoT lookups have one overall deadline; the shipped trust anchors are always loaded and merged with added ones, and only root anchors are accepted; `Test-DnssecValidation` reports the real verdict (broken, not signed or inconclusive); queries advertise an EDNS size of 1232 and iterative queries clear Recursion Desired. See CHANGELOG.md.
 - **0.9.6**: test-only: the optional revoked-certificate live check reports a refused connection to an expired certificate as SKIPPED, and the NXDOMAIN mismatch tests gained a salt case. See CHANGELOG.md.

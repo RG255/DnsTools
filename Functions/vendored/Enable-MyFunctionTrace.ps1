@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 0D65BB496CFCBAA8717C1E6E65EF617C9A796593F49E95A6251FCF72028FBD89] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Enable-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 69DA6AB6B5A16F7FE4A2E0E9FBCC81098B4CAC6FEEFCE24652EE9FBEF6EABC4A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Enable-MyFunctionTrace
 {
@@ -144,7 +144,7 @@ see .PARAMETER Option; it used to default to 1). Every instrumented
 	Try
 	{
 		If (-not (Test-Path -LiteralPath $Private:LogPath))
-		{ $null = New-Item -Path $Private:LogPath -ItemType File -ErrorAction Stop }
+		{ $null = New-Item -Path $Private:LogPath -ItemType File -WhatIf:$false -Confirm:$false -ErrorAction Stop }
 	}
 	Catch { Write-MyCatchAudit -Source 'Enable-MyFunctionTrace: pre-creating the trace log file' -ErrorRecord $_ }
 

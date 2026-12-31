@@ -795,7 +795,13 @@ public class DohSlowHandler : HttpMessageHandler
 	Describe "Root hints are loaded on first use, not at import" {
 
 		BeforeAll {
-			$script:rootText = ".                        3600000      NS    A.ROOT-SERVERS.NET.`nA.ROOT-SERVERS.NET.      3600000      A     192.0.2.1`nA.ROOT-SERVERS.NET.      3600000      AAAA  2001:db8::1`n"
+			# Ten servers: a shorter list is refused as not usable.
+			$script:rootText = ''
+			$script:rootAddresses = @()
+			foreach ($i in 1..10) {
+				$script:rootText += ".                        3600000      NS    S$i.ROOT-SERVERS.NET.`nS$i.ROOT-SERVERS.NET.      3600000      A     192.0.2.$i`nS$i.ROOT-SERVERS.NET.      3600000      AAAA  2001:db8::$i`n"
+				$script:rootAddresses += @("192.0.2.$i", "2001:db8::$i")
+			}
 		}
 
 		BeforeEach {
@@ -821,8 +827,8 @@ public class DohSlowHandler : HttpMessageHandler
 
 		It "starts empty after import and loads on the first call, once" {
 			Mock Invoke-WebRequest { [pscustomobject]@{ Content = $script:rootText } }
-			@(Get-DnsRootServerAddress) | Should -Be @('192.0.2.1', '2001:db8::1')
-			@(Get-DnsRootServerAddress) | Should -Be @('192.0.2.1', '2001:db8::1')
+			@(Get-DnsRootServerAddress) | Should -Be $script:rootAddresses
+			@(Get-DnsRootServerAddress) | Should -Be $script:rootAddresses
 			Should -Invoke Invoke-WebRequest -Times 1 -Exactly
 		}
 

@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyCatchAuditSpillFolder.ps1 by Sync-SharedUtilities [SHA256 2055455269873249C0BAB3E970B988361D503223C1635CD62162164759F55F92] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyCatchAuditSpillFolder.ps1 by Sync-SharedUtilities [SHA256 6E8D3BCAE6BD72EACA1C584EC642A7A43BB602D6879CE10742B0A8F4F8C8E3E2] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Protect-MyCatchAuditSpillFolder
 {
@@ -84,6 +84,15 @@ Function Protect-MyCatchAuditSpillFolder
 		$CatchAuditFolder = Split-Path -Path $Path -Parent
 		$IsStandardLayout = ((Split-Path -Path $Path -Leaf) -eq 'Spill' -and (Split-Path -Path $CatchAuditFolder -Leaf) -eq 'CatchAudit')
 
+		# True when the item itself is a link or junction, including a DANGLING one (Test-Path follows the link and says false for those).
+		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
+		Function Test-LinkItem
+		{
+			Param ([String]$Item)
+			$Found = Get-Item -LiteralPath $Item -Force -ErrorAction SilentlyContinue
+			Return [Bool]($Found -and ($Found.Attributes -band [IO.FileAttributes]::ReparsePoint))
+		}
+
 		# Problems with a folder's owner or with being a link; $Folder must exist.
 		# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 		Function Get-OwnerLinkProblem
@@ -156,7 +165,9 @@ Function Protect-MyCatchAuditSpillFolder
 			$Problems = New-Object Collections.Generic.List[String]
 			If (-not (Test-Path -LiteralPath $Folder))
 			{
-				[void]$Problems.Add('folder does not exist')
+				If (Test-LinkItem -Item $Folder) { [void]$Problems.Add('the spill folder is a link whose target does not exist') }
+				Else { [void]$Problems.Add('folder does not exist') }
+				If ($IsStandardLayout -and (Test-LinkItem -Item $CatchAuditFolder)) { [void]$Problems.Add('the CatchAudit folder is a link (junction or symbolic link)') }
 				Return @($Problems)
 			}
 			$Acl = Get-Acl -LiteralPath $Folder
@@ -183,7 +194,7 @@ Function Protect-MyCatchAuditSpillFolder
 				If (Test-Path -LiteralPath $SubPath) { ForEach ($Item in @(Get-OwnerLinkProblem -Folder $SubPath -Label ('the ' + $SubName + ' folder'))) { [void]$Problems.Add($Item) } }
 			}
 			# The CatchAudit folder is part of the lock-down: only elevated code may write the persisted log.
-			If ($IsStandardLayout -and (Test-Path -LiteralPath $CatchAuditFolder)) { ForEach ($Item in @(Get-ParentProblem -Folder $CatchAuditFolder -SkipFiles $SkipFiles)) { [void]$Problems.Add($Item) } }
+			If ($IsStandardLayout -and ((Test-Path -LiteralPath $CatchAuditFolder) -or (Test-LinkItem -Item $CatchAuditFolder))) { ForEach ($Item in @(Get-ParentProblem -Folder $CatchAuditFolder -SkipFiles $SkipFiles)) { [void]$Problems.Add($Item) } }
 			If (-not $SkipFiles)
 			{
 				$Exposed = 0
@@ -226,6 +237,12 @@ Function Protect-MyCatchAuditSpillFolder
 
 		If ($PSCmdlet.ShouldProcess($Path, 'Restrict the ACL so users can add but not read each other''s spill files'))
 		{
+			# Nothing is created or changed before the links are checked: the CatchAudit parent (standard layout only: for another path the
+			# parent is the caller's own choice and is not locked down here) and the folder itself, a dangling link included.
+			If ($IsStandardLayout -and (Test-LinkItem -Item $CatchAuditFolder))
+			{ Throw ('Refusing to create or change {0}: the CatchAudit folder {1} is a link or junction. Remove the link and run again.' -f $Path, $CatchAuditFolder) }
+			If (Test-LinkItem -Item $Path)
+			{ Throw ('Refusing to change the ACL of {0}: it is a link or junction, and icacls would follow it to its target. Remove the link and run again.' -f $Path) }
 			If (-not (Test-Path -LiteralPath $Path)) { $null = New-Item -Path $Path -ItemType Directory -Force }
 			& icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(RX,WD)' '*S-1-3-0:(OI)(IO)(M)' | Out-Null
 			If ($LASTEXITCODE -ne 0) { Throw ('icacls failed on {0} (exit {1})' -f $Path, $LASTEXITCODE) }

@@ -26,23 +26,6 @@ function Get-Psd1Data
 }
 
 # never traced: runs during module import, before Write-MyFunctionTrace is loaded.
-function Initialize-Folder
-{
-	[CmdletBinding()]
-	param(
-		[Parameter(Mandatory)]
-		[Array] $Folders
-	)
-
-	foreach ($Item in $Folders)
-	{
-		$Path = Join-Path -Path $ModuleScriptRoot -ChildPath $Item
-		if (-not (Test-Path -Path $Path))
-		{$null = New-Item -Path $Path -ItemType Directory}
-	}
-}
-
-# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Publish-MyEnvironment
 {
 	[CmdletBinding()]
@@ -178,22 +161,7 @@ Function Publish-Variable
 
 try
 {
-	Initialize-Folder -Folders @(
-		'Classes\BinaryInfrastructure',
-		'Classes\Core',
-		'Classes\Basic',
-		'Classes\DNSSEC',
-		'Classes\Resource',
-		'Classes\EDNS-OPT',
-		'Classes\DNS',
-		'Classes\Transport',
-		'Helpers',
-		'Functions',
-		'FunctionsLinux',
-		'FunctionsWindows',
-		'FunctionsMacOS'
-	)
-
+	# Import never writes to the module folder: a standard user may not, and git leaves out empty folders. A missing folder has nothing to load.
 	$PSD1Data = Get-Psd1Data -PathToPsd1file ('{0}' -f $PSD1Path)
 
 	# Root-hints session state (populated on first use by Get-DnsRootServerAddress via Helpers\Get-RootHints.ps1;
@@ -275,7 +243,7 @@ try
 		4
 		{
 			Publish-MyEnvironment -Option 'Linux'
-			$LinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsLinux\*.ps1') |
+			$LinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsLinux\*.ps1') -ErrorAction SilentlyContinue |
 				Where-Object {$_.Name -inotmatch $Exclude}
 
 			foreach ($Item in $LinFunctions)
@@ -302,7 +270,7 @@ try
 		6
 		{
 			Publish-MyEnvironment -Option 'MacOS'
-			$MacFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsMacOS\*.ps1') |
+			$MacFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsMacOS\*.ps1') -ErrorAction SilentlyContinue |
 				Where-Object {$_.Name -inotmatch $Exclude}
 
 			foreach ($Item in $MacFunctions)

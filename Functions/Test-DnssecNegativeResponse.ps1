@@ -112,7 +112,14 @@
 		$nsec = @($authority | Where-Object -FilterScript { $_.Type -eq 47 -and $_.RDataObject -is [DnsNsecRecord] })
 		$nsec3 = @($authority | Where-Object -FilterScript { $_.Type -eq 50 -and $_.RDataObject -is [DnsNsec3Record] })
 		if ($nsec.Count -eq 0 -and $nsec3.Count -eq 0)
-		{return & $mk 'Bogus' $kind "Zone '$zone' is signed but the negative answer carries no NSEC/NSEC3 proof"}
+		{
+			# An NSEC3 record the parser ignored (unknown flags, RFC 5155) cannot be part of a proof, so the proof fails.
+			$ignored = @($authority | Where-Object -FilterScript { $_.Type -eq 50 -and $_.RDataObject -isnot [DnsNsec3Record] }).Count
+			$why = "Zone '$zone' is signed but the negative answer carries no NSEC/NSEC3 proof"
+			if ($ignored -gt 0)
+			{$why += " ($ignored NSEC3 record(s) were ignored: unknown flags)"}
+			return & $mk 'Bogus' $kind $why
+		}
 
 		# Canonical RDATA of one record, used to tell two records at one owner apart.
 		$rdataKey = {
@@ -148,11 +155,8 @@
 		{
 			$covers = {
 				param($Rr, [string]$Name)
-				$owner = $Rr.Name.TrimEnd('.').ToLower()
-				$next = $Rr.RDataObject.NextDomainName.TrimEnd('.').ToLower()
-				if ((Compare-DnsCanonicalName -A $owner -B $next) -lt 0)
-				{return (Compare-DnsCanonicalName -A $owner -B $Name) -lt 0 -and (Compare-DnsCanonicalName -A $Name -B $next) -lt 0}
-				return (Compare-DnsCanonicalName -A $Name -B $owner) -gt 0 -or (Compare-DnsCanonicalName -A $Name -B $next) -lt 0
+				return (Test-DnssecNsecSpan -Record $Rr -Name $Name)
+
 			}
 
 			if ($kind -eq 'NODATA')

@@ -20,7 +20,7 @@
 		$tgtLen = $len - 4
 		if ($tgtLen -gt 0) {
 			$tgtBytes = $r.ReadBytes($tgtLen)
-			$tgt = [System.Text.Encoding]::ASCII.GetString($tgtBytes)
+			$tgt = [DnsText]::Decode($tgtBytes)
 		} else {
 			$tgt = ''
 		}
@@ -33,7 +33,7 @@
 		$w = [DnsBinaryWriter]::new()
 		$w.WriteUInt16BE($this.Priority)
 		$w.WriteUInt16BE($this.Weight)
-		$bytes = [System.Text.Encoding]::ASCII.GetBytes($this.Target)
+		$bytes = [DnsText]::Encode($this.Target)
 		$w.WriteBytes($bytes)
 		return $w.ToArray()
 	}

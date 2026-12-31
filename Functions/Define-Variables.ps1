@@ -319,7 +319,6 @@ $script:FunctionExportTable = @{
 	'Format-DnsIterativeResult' = $false
 	# Formats iterative resolution output.
 
-	'Format-DnsResponse' = $false
 	# Formats DNS response objects.
 
 	'Format-DnssecResult' = $false
@@ -383,7 +382,6 @@ $script:FunctionExportTable = @{
 	'Resolve-DnssecZone' = $false
 	# 2026-09-15: validates one zone's DS/DNSKEY/RRSIG chain for Resolve-DnssecChain's per-zone walk.
 
-	'Test-DnssecChain' = $false
 	# Validates full DNSSEC chain of trust.
 
 	'Test-DnssecAlgorithmSupported' = $false
@@ -461,6 +459,9 @@ $script:FunctionExportTable = @{
 	'Get-HostIpFamily' = $false
 	'Get-DnsServerOrder' = $false
 	# 0.8: which IP families this host can use (internal).
+
+	'New-DnsTcpClient' = $false
+	# TcpClient of the right address family for a server (internal).
 
 	'Select-DnssecRootServer' = $false
 	# 0.8: usable-family-first root server order for the root DNSKEY fetch (internal).

@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditPendingNotice.ps1 by Sync-SharedUtilities [SHA256 CE7BDA82BCAA8CE2D20CE611A8CB2E9C0B1D72C556387876DA02961201B5E296] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Show-MyCatchAuditPendingNotice.ps1 by Sync-SharedUtilities [SHA256 10C2E7595BC58F72F20ED8BBCD3F1730F88E4125634C34BC7786D095DBF7BB6A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Show-MyCatchAuditPendingNotice
 {
@@ -45,7 +45,7 @@ Function Show-MyCatchAuditPendingNotice
 
 	# Strict-mode safe: the flag does not exist until the first notice, and reading an unset global throws under Set-StrictMode.
 	# Test-Path, not Get-Variable: a failed lookup is recorded in $Error even with SilentlyContinue.
-	If (-not (Test-Path -LiteralPath 'Variable:\Global:MyCatchAuditNoticeShown')) { Set-Variable -Name MyCatchAuditNoticeShown -Scope Global -Value $false }
+	If (-not (Test-Path -LiteralPath 'Variable:\Global:MyCatchAuditNoticeShown')) { Set-Variable -Name MyCatchAuditNoticeShown -Scope Global -Value $false -WhatIf:$false -Confirm:$false }
 	If ($Global:MyCatchAuditNoticeShown) { return }
 
 	$Private:_path = Get-MyCatchAuditPersistPath

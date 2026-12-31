@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 F0FBCC989E1481816C5161B3408B68D02785C6754A66AF9D3097DB9935650B0B] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyFunctionTrace.ps1 by Sync-SharedUtilities [SHA256 C822421465DE5B8F04886FF82C423C43951858156708E3E23BAAC2F361F3D084] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyFunctionTrace
 {
 	<#
@@ -127,7 +127,7 @@ Function Write-MyFunctionTrace
 		If ($Detail)
 		{ $Private:_line += (' Detail:[{0}]' -f ($Detail -replace '[\x00-\x1F\x7F\x85  ]+', ' ')) }
 
-		Try { Add-Content -LiteralPath (Get-MyFunctionTracePath) -Value $Private:_line -Encoding utf8 -ErrorAction Stop }
+		Try { Add-Content -LiteralPath (Get-MyFunctionTracePath) -Value $Private:_line -Encoding utf8 -WhatIf:$false -Confirm:$false -ErrorAction Stop }
 		Catch { Write-MyCatchAudit -Source 'Write-MyFunctionTrace: write to the function-trace log' -ErrorRecord $_ }
 	}
 	# SILENT-OK: tracing itself must never throw or interrupt the real operation it is observing.

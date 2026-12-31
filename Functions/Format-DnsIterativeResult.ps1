@@ -90,8 +90,13 @@
 				default { "OPCODE$opCode" }
 			}
 
-			# Extract RCode (bits 0-3 of second byte)
+			# The OPT record (if any) carries the upper 8 bits of the response code: full code = extended * 16 + header bits.
+			$optRecord = $null
+			if ($Result.Response.PSObject.Properties['Opt'])
+			{$optRecord = $Result.Response.Opt}
 			$rCode = $headerFlags -band 0x000F
+			if ($null -ne $optRecord)
+			{$rCode = ([int]$optRecord.ExtendedRcode * 16) + $rCode}
 			$rCodeName = switch ($rCode) {
 				0 { 'NOERROR' }
 				1 { 'FORMERR' }
@@ -104,6 +109,14 @@
 				8 { 'NXRRSET' }
 				9 { 'NOTAUTH' }
 				10 { 'NOTZONE' }
+				16 { 'BADVERS' }
+				17 { 'BADKEY' }
+				18 { 'BADTIME' }
+				19 { 'BADMODE' }
+				20 { 'BADNAME' }
+				21 { 'BADALG' }
+				22 { 'BADTRUNC' }
+				23 { 'BADCOOKIE' }
 				default { 'RCODE' }
 			}
 			$rCodeFormatted = "$rCodeName($rCode)"
@@ -112,17 +125,39 @@
 
 			# Extract EDNS/OPT information if present
 			$ednsInfo = $null
-			$optRecord = $Result.Response.Additional | Where-Object { $_.Type -eq 41 } | Select-Object -First 1
-			if ($optRecord -and $optRecord.RDataObject) {
-				$opt = $optRecord.RDataObject
+			if ($null -ne $optRecord) {
+				$opt = $optRecord
 				$ednsFlags = @()
 				if ($opt.Flags -band 0x8000) { $ednsFlags += 'DO' }  # DNSSEC OK
 				$ednsFlagsStr = if ($ednsFlags.Count -gt 0) { $ednsFlags -join ', ' } else { 'None' }
+
+				# Extended DNS Errors (RFC 8914, option 15): info code and text; the text comes from the network, so control characters are escaped.
+				$extendedErrors = @()
+				$optBytes = @($opt.Options)
+				$pos = 0
+				while ($pos + 4 -le $optBytes.Count) {
+					$optCode = ([int]$optBytes[$pos] -shl 8) -bor [int]$optBytes[$pos + 1]
+					$optLen = ([int]$optBytes[$pos + 2] -shl 8) -bor [int]$optBytes[$pos + 3]
+					$pos += 4
+					if ($pos + $optLen -gt $optBytes.Count) { break }
+					if ($optCode -eq 15 -and $optLen -ge 2) {
+						# An error without text has nothing after its code: a range there would be past the end of the option.
+						$textBytes = [byte[]]@()
+						if ($optLen -gt 2) { $textBytes = [byte[]]@($optBytes[($pos + 2)..($pos + $optLen - 1)]) }
+						$extendedErrors += [PSCustomObject]@{
+							InfoCode  = ([int]$optBytes[$pos] -shl 8) -bor [int]$optBytes[$pos + 1]
+							ExtraText = [DnsText]::Decode($textBytes)
+						}
+					}
+					$pos += $optLen
+				}
+
 				$ednsInfo = [PSCustomObject]@{
 					Version        = $opt.Version
 					UdpPayloadSize = $opt.UdpPayloadSize
 					Flags          = "0x{0:X4} ({1})" -f $opt.Flags, $ednsFlagsStr
 					ExtendedRCode  = $opt.ExtendedRcode
+					ExtendedErrors = $extendedErrors
 				}
 			}
 
@@ -160,6 +195,7 @@
 				QueryName = $QueryName
 				QueryType = $QueryType
 				Status    = $Result.Status
+				Reason    = $Result.Reason
 				Message   = $Result.Reason
 			}
 			if ($Result.PSObject.Properties['Tls']) {
@@ -427,9 +463,17 @@ function Format-DnsRecord
 			}
 		}
 		default {
-			# For unknown types, just show RDATA length
-			$props['RDataLength'] = $Record.RDataLength
+			# A type with no display code of its own: the RDATA length and the bytes as hex.
+			$props['RDataLength'] = @($Record.RawRData).Count
+			$props['RData'] = (@($Record.RawRData) | ForEach-Object { $_.ToString('x2') }) -join ''
 		}
+	}
+
+	# A known type whose data could not be read into an object (for example an ignored NSEC3) still shows its raw data.
+	if ($null -eq $rdata -and -not $props.Contains('RDataLength'))
+	{
+		$props['RDataLength'] = @($Record.RawRData).Count
+		$props['RData'] = (@($Record.RawRData) | ForEach-Object { $_.ToString('x2') }) -join ''
 	}
 
 	return [PSCustomObject]$props

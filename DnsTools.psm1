@@ -435,6 +435,82 @@ class DnsQuestion {
 		$w.WriteUInt16BE($this.Class)
 	}
 }
+class DnsText {
+	# Shows raw bytes as text: ASCII and valid UTF-8 as is; control characters, bytes that are not valid UTF-8 and the
+	# backslash itself as \DDD (decimal). Encode() is the exact inverse, so ToWire() gives back the original bytes.
+	static [string] Decode([byte[]]$bytes)
+	{
+		if ($null -eq $bytes -or $bytes.Length -eq 0)
+		{return ''}
+		$strict = [System.Text.UTF8Encoding]::new($false, $true)
+		$sb = [System.Text.StringBuilder]::new()
+		$i = 0
+		while ($i -lt $bytes.Length)
+		{
+			$c = [int]$bytes[$i]
+			if ($c -ge 0x20 -and $c -le 0x7E -and $c -ne 0x5C)
+			{
+				$null = $sb.Append([char]$c)
+				$i++
+				continue
+			}
+			$n = 0
+			if ($c -ge 0xC2 -and $c -le 0xDF) {$n = 2}
+			elseif ($c -ge 0xE0 -and $c -le 0xEF) {$n = 3}
+			elseif ($c -ge 0xF0 -and $c -le 0xF4) {$n = 4}
+			if ($n -gt 0 -and ($i + $n) -le $bytes.Length)
+			{
+				$text = $null
+				try
+				{$text = $strict.GetString($bytes, $i, $n)}
+				catch
+				{$text = $null}
+				if ($null -ne $text -and -not [char]::IsControl($text, 0))
+				{
+					$null = $sb.Append($text)
+					$i += $n
+					continue
+				}
+			}
+			$null = $sb.Append('\').Append($c.ToString('000'))
+			$i++
+		}
+		return $sb.ToString()
+	}
+
+	static [byte[]] Encode([string]$text)
+	{
+		$out = [System.Collections.Generic.List[byte]]::new()
+		if ([string]::IsNullOrEmpty($text))
+		{return $out.ToArray()}
+		$utf8 = [System.Text.UTF8Encoding]::new($false)
+		$run = [System.Text.StringBuilder]::new()
+		$i = 0
+		while ($i -lt $text.Length)
+		{
+			if ($text[$i] -eq '\' -and ($i + 4) -le $text.Length -and $text.Substring($i + 1, 3) -match '^[0-9]{3}$')
+			{
+				$value = [int]$text.Substring($i + 1, 3)
+				if ($value -le 255)
+				{
+					if ($run.Length -gt 0)
+					{
+						$out.AddRange($utf8.GetBytes($run.ToString()))
+						$null = $run.Clear()
+					}
+					$out.Add([byte]$value)
+					$i += 4
+					continue
+				}
+			}
+			$null = $run.Append($text[$i])
+			$i++
+		}
+		if ($run.Length -gt 0)
+		{$out.AddRange($utf8.GetBytes($run.ToString()))}
+		return $out.ToArray()
+	}
+}
 class DnsARecord {
 	[string]$Address
 	static [DnsARecord] Parse([DnsBinaryReader]$r, [int]$len)
@@ -519,7 +595,7 @@ class DnsTxtRecord {
 		{
 			$len   = $r.ReadUInt8()
 			$bytes = $r.ReadBytes($len)
-			$null     = $strs.Add([System.Text.Encoding]::ASCII.GetString($bytes))
+			$null     = $strs.Add([DnsText]::Decode($bytes))
 		}
 
 		return [DnsTxtRecord]::new($strs.ToArray())
@@ -530,7 +606,7 @@ class DnsTxtRecord {
 		$w = [DnsBinaryWriter]::new()
 		foreach ($s in $this.Strings)
 		{
-			$bytes = [System.Text.Encoding]::ASCII.GetBytes($s)
+			$bytes = [DnsText]::Encode($s)
 			$w.WriteUInt8([byte]$bytes.Length)
 			$w.WriteBytes($bytes)
 		}
@@ -685,11 +761,11 @@ class DnsCaaRecord {
 		$flgs    = $r.ReadUInt8()
 		$tgLen   = $r.ReadUInt8()
 		$tgBytes    = $r.ReadBytes($tgLen)
-		$tg      = [System.Text.Encoding]::ASCII.GetString($tgBytes)
+		$tg      = [DnsText]::Decode($tgBytes)
 
 		$remaining   = $endPos - $r.Position
 		$valueBytes  = $r.ReadBytes($remaining)
-		$val    = [System.Text.Encoding]::UTF8.GetString($valueBytes)
+		$val    = [DnsText]::Decode($valueBytes)
 
 		return [DnsCaaRecord]::new($flgs, $tg, $val)
 	}
@@ -699,11 +775,11 @@ class DnsCaaRecord {
 		$w = [DnsBinaryWriter]::new()
 		$w.WriteUInt8($this.Flags)
 
-		$tgBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Tag)
+		$tgBytes = [DnsText]::Encode($this.Tag)
 		$w.WriteUInt8([byte]$tgBytes.Length)
 		$w.WriteBytes($tgBytes)
 
-		$valueBytes = [System.Text.Encoding]::UTF8.GetBytes($this.Value)
+		$valueBytes = [DnsText]::Encode($this.Value)
 		$w.WriteBytes($valueBytes)
 
 		return $w.ToArray()
@@ -1014,7 +1090,7 @@ class DnsUriRecord {
 		$tgtLen = $len - 4
 		if ($tgtLen -gt 0) {
 			$tgtBytes = $r.ReadBytes($tgtLen)
-			$tgt = [System.Text.Encoding]::ASCII.GetString($tgtBytes)
+			$tgt = [DnsText]::Decode($tgtBytes)
 		} else {
 			$tgt = ''
 		}
@@ -1027,7 +1103,7 @@ class DnsUriRecord {
 		$w = [DnsBinaryWriter]::new()
 		$w.WriteUInt16BE($this.Priority)
 		$w.WriteUInt16BE($this.Weight)
-		$bytes = [System.Text.Encoding]::ASCII.GetBytes($this.Target)
+		$bytes = [DnsText]::Encode($this.Target)
 		$w.WriteBytes($bytes)
 		return $w.ToArray()
 	}
@@ -1391,9 +1467,11 @@ class DnsNsec3Record {
 		$hashLen  = $r.ReadUInt8()
 		$nxtHash = $r.ReadBytes($hashLen)
 
-		# RFC 5155 section 3.2: only the opt-out bit is defined; SHA-1 hashes are 20 octets, owner and next alike.
+		# RFC 5155 section 8.2: a record with unknown flags is ignored. It is kept as raw data with no typed object, so no proof can use it.
 		if (($flgs -band 0xFE) -ne 0)
-		{throw "Invalid NSEC3 flags: reserved bits set (0x$($flgs.ToString('X2')))"}
+		{return $null}
+
+		# SHA-1 hashes are 20 octets, owner and next alike.
 		if ($alg -eq 1 -and $nxtHash.Length -ne 20)
 		{throw "Invalid NSEC3 next hash length $($nxtHash.Length): SHA-1 needs 20 octets"}
 		if ($alg -eq 1 -and $oHash.Length -ne 20)
@@ -1870,8 +1948,9 @@ class DnsDotClient {
 		$this.Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 		try {
-			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
-			$pending = $tcp.BeginConnect($this.Server, $this.Port, $null, $null)
+			$target = New-DnsTcpClient -Server $this.Server
+			$tcp = $target.Client
+			$pending = $tcp.BeginConnect($target.Address, $this.Port, $null, $null)
 			if (-not $pending.AsyncWaitHandle.WaitOne($this.TimeoutMs))
 			{throw "connect to $($this.Server):$($this.Port) timed out after $($this.TimeoutMs) ms"}
 			$tcp.EndConnect($pending)
@@ -2186,23 +2265,6 @@ function Get-Psd1Data
 }
 
 # never traced: runs during module import, before Write-MyFunctionTrace is loaded.
-function Initialize-Folder
-{
-	[CmdletBinding()]
-	param(
-		[Parameter(Mandatory)]
-		[Array] $Folders
-	)
-
-	foreach ($Item in $Folders)
-	{
-		$Path = Join-Path -Path $ModuleScriptRoot -ChildPath $Item
-		if (-not (Test-Path -Path $Path))
-		{$null = New-Item -Path $Path -ItemType Directory}
-	}
-}
-
-# never traced: runs during module import, before Write-MyFunctionTrace is loaded.
 function Publish-MyEnvironment
 {
 	[CmdletBinding()]
@@ -2338,22 +2400,7 @@ Function Publish-Variable
 
 try
 {
-	Initialize-Folder -Folders @(
-		'Classes\BinaryInfrastructure',
-		'Classes\Core',
-		'Classes\Basic',
-		'Classes\DNSSEC',
-		'Classes\Resource',
-		'Classes\EDNS-OPT',
-		'Classes\DNS',
-		'Classes\Transport',
-		'Helpers',
-		'Functions',
-		'FunctionsLinux',
-		'FunctionsWindows',
-		'FunctionsMacOS'
-	)
-
+	# Import never writes to the module folder: a standard user may not, and git leaves out empty folders. A missing folder has nothing to load.
 	$PSD1Data = Get-Psd1Data -PathToPsd1file ('{0}' -f $PSD1Path)
 
 	# Root-hints session state (populated on first use by Get-DnsRootServerAddress via Helpers\Get-RootHints.ps1;
@@ -2435,7 +2482,7 @@ try
 		4
 		{
 			Publish-MyEnvironment -Option 'Linux'
-			$LinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsLinux\*.ps1') |
+			$LinFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsLinux\*.ps1') -ErrorAction SilentlyContinue |
 				Where-Object {$_.Name -inotmatch $Exclude}
 
 			foreach ($Item in $LinFunctions)
@@ -2462,7 +2509,7 @@ try
 		6
 		{
 			Publish-MyEnvironment -Option 'MacOS'
-			$MacFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsMacOS\*.ps1') |
+			$MacFunctions = Get-ChildItem (Join-Path $ModuleScriptRoot -ChildPath 'FunctionsMacOS\*.ps1') -ErrorAction SilentlyContinue |
 				Where-Object {$_.Name -inotmatch $Exclude}
 
 			foreach ($Item in $MacFunctions)

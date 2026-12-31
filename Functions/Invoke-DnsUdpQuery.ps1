@@ -77,10 +77,11 @@
 			Write-Verbose -Message "UDP response from $server truncated (TC) - retrying over TCP"
 			# One deadline for the whole TCP exchange (connect, send and every read), like the UDP wait above.
 			$tcpClock = [Diagnostics.Stopwatch]::StartNew()
-			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
+			$tcpTarget = New-DnsTcpClient -Server $server
+			$tcp = $tcpTarget.Client
 			try
 			{
-				$pending = $tcp.BeginConnect($server, $port, $null, $null)
+				$pending = $tcp.BeginConnect($tcpTarget.Address, $port, $null, $null)
 				if (-not $pending.AsyncWaitHandle.WaitOne($TimeoutMs))
 				{throw "TCP connect to ${server}:$port timed out after $TimeoutMs ms"}
 				$tcp.EndConnect($pending)

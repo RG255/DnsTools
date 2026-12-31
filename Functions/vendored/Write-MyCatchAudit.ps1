@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 7C0B9599E3DABBD8E362CCC05E01B9170110BC071BAEBEBAA541FD8F947E3A2E] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Write-MyCatchAudit.ps1 by Sync-SharedUtilities [SHA256 9DC7FFBDE01C29B483EE02ADB21620FD3DE75DF16C4ED7855311769CB1835470] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Write-MyCatchAudit
 {
 	<#
@@ -115,7 +115,7 @@ Function Write-MyCatchAudit
 	{
 		# Strict-mode safe: reading a global that was never set throws under Set-StrictMode, so create the ones read below (as $null) first.
 		ForEach ($GlobalName in @('MyCatchAuditLog', 'MyCatchAuditLogDropped', 'MyCatchAuditUnpersisted', 'MyCatchAuditUnpersistedDropped', 'MyCatchAuditUnpersistedOverflowWarned', 'MyCatchAuditSpilled', 'MyCatchAuditRelayAvailable', 'MyCatchAuditSpillFailWarned'))
-		{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null } }
+		{ If (-not (Test-Path -LiteralPath ('Variable:\Global:' + $GlobalName))) { Set-Variable -Name $GlobalName -Scope Global -Value $null -WhatIf:$false -Confirm:$false } }
 
 		$Private:_callerFrame = (Get-PSCallStack)[1]
 		$Private:_callerLocation = If ($Private:_callerFrame)
@@ -183,7 +183,7 @@ Function Write-MyCatchAudit
 				MachineName    = [System.Environment]::MachineName
 				IsTeardown     = [Bool]$Teardown
 			} | ConvertTo-Json -Compress -Depth 3
-			Add-Content -LiteralPath $Private:_persistPath -Value $Private:_jsonLine -Encoding utf8 -ErrorAction Stop
+			Add-Content -LiteralPath $Private:_persistPath -Value $Private:_jsonLine -Encoding utf8 -WhatIf:$false -Confirm:$false -ErrorAction Stop
 		}
 		Catch
 		{

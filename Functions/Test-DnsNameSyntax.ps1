@@ -5,37 +5,26 @@
 		Validates DNS name syntax, returning a structured pass/fail result instead of throwing.
 
 		.DESCRIPTION
-		2026-09-15. Moved out of Resolve-DnsIterative's own [ValidateScript(...)] attribute so an
-		invalid name can be reported to the caller as a Status object (see Resolve-DnsIterative's own
-		.DESCRIPTION) instead of a thrown ParameterBindingException - ValidateScript runs during
-		PowerShell's own parameter-binding phase, before the function body (and its established "never
-		throw, always return Status" convention) ever gets a turn.
+		Lets Resolve-DnsIterative report an invalid name as a Status object instead of a thrown
+		ParameterBindingException.
 
-		Enforces, in order:
-		  - Name is not empty.
-		  - Total length <=255 characters (RFC 1035) - NOT enforced by the previous ValidateScript
-		    regex (confirmed live 2026-09-15: a name built from valid <=63-char labels but 258
-		    characters overall passed it).
-		  - Each label is 1-63 characters.
-		  - No empty label (rejects a leading, trailing, or consecutive dot, e.g. "www..example.com" -
-		    this WAS already correctly rejected by the previous regex; kept here for the same result).
-		  - A label may start with ONE leading underscore (e.g. _sip, _dmarc, _domainkey,
-		    _acme-challenge - the common SRV/TXT/DKIM/ACME-verification pattern) - not in strict
-		    RFC 1035 but universally supported in practice, and NOT accepted by the previous regex
-		    (confirmed live 2026-09-15: "_sip._tcp.example.com" failed it). Otherwise a label is
-		    alphanumeric with optional internal hyphens, never leading or trailing.
+		A typed name must: be non-empty; be at most 255 characters; have labels of 1 to 63 characters (no empty label, so
+		no leading, trailing or doubled dot); and use only letters, digits, underscore and slash in a label (_sip, _dmarc,
+		the 0/25 label of a classless reverse zone), with a hyphen allowed only inside the label.
 
-		Does NOT auto-convert an internationalized (raw Unicode) name to punycode - a caller with an
-		IDN must encode it themselves first (e.g. 'xn--caf-dma.com', not 'café.com'). This is an
-		explicit, documented limitation carried over unchanged from the previous ValidateScript, not a
-		new restriction - this function is a like-for-like port plus the two fixes above, not a
-		broader redesign of what is or isn't an acceptable name.
+		With -FromReply the name came from a DNS reply, so only the limits of DNS itself are checked: every label 1 to
+		63 bytes and 255 bytes on the wire, counted on the split labels so an escaped dot stays inside its label.
 
+		Does NOT auto-convert an internationalized (raw Unicode) name to punycode - a caller with an IDN must encode it
+		themselves first (e.g. 'xn--caf-dma.com', not 'café.com').
 		.PARAMETER Name
 		The DNS name to validate. A single trailing dot (the root label) is permitted and ignored.
 
+		.PARAMETER FromReply
+		The name came from a DNS reply: check only what DNS itself demands.
+
 		.OUTPUTS
-		[PSCustomObject] with IsValid ([bool]) and Reason ([string], empty when IsValid is $true).
+		[PSCustomObject] with IsValid ([bool]) and Reason and Message ([string], both the same, empty when IsValid is $true).
 
 		.EXAMPLE
 		Test-DnsNameSyntax -Name 'www.example.com'
@@ -50,35 +39,57 @@
 	Param (
 		[Parameter(Mandatory)]
 		[AllowEmptyString()]
-		[string]$Name
+		[string]$Name,
+
+		# The name came from a DNS reply (referral, alias, zone name), not from the user: only the limits DNS itself sets are checked.
+		[switch]$FromReply
 	)
 
 	If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
+	$Private:Fail = {
+		param([string]$Text)
+		[PSCustomObject]@{ IsValid = $false; Reason = $Text; Message = $Text }
+	}
+
 	$Private:Trimmed = $Name.TrimEnd('.')
 
+	if ($FromReply) {
+		# Labels are counted on the split name (an escaped dot stays inside its label) as wire bytes: 1 to 63 each, 255 in all.
+		$Private:Wire = 1
+		foreach ($Private:Label in [DnsBinaryWriter]::SplitName($Name)) {
+			$Private:Len = ([DnsBinaryWriter]::LabelBytes([string]$Private:Label)).Length
+			if ($Private:Len -lt 1 -or $Private:Len -gt 63) {
+				return (& $Private:Fail "DNS name '$Name' has a label of $($Private:Len) bytes; a label must be 1 to 63 bytes.")
+			}
+			$Private:Wire += $Private:Len + 1
+		}
+		if ($Private:Wire -gt 255) {
+			return (& $Private:Fail "DNS name '$Name' is $($Private:Wire) bytes long on the wire; the limit is 255.")
+		}
+		return [PSCustomObject]@{ IsValid = $true; Reason = ''; Message = '' }
+	}
+
 	if ([string]::IsNullOrEmpty($Private:Trimmed)) {
-		return [PSCustomObject]@{ IsValid = $false; Reason = 'DNS name cannot be empty.' }
+		return (& $Private:Fail 'DNS name cannot be empty.')
 	}
 	if ($Name.Length -gt 255) {
-		return [PSCustomObject]@{ IsValid = $false; Reason = "DNS name '$Name' exceeds the 255-character total length limit ($($Name.Length) characters)." }
+		return (& $Private:Fail "DNS name '$Name' exceeds the 255-character total length limit ($($Name.Length) characters).")
 	}
 
 	foreach ($Private:Label in ($Private:Trimmed -split '\.')) {
 		if ($Private:Label.Length -eq 0) {
-			return [PSCustomObject]@{ IsValid = $false; Reason = "DNS name '$Name' contains an empty label (a leading, trailing, or consecutive dot)." }
+			return (& $Private:Fail "DNS name '$Name' contains an empty label (a leading, trailing, or consecutive dot).")
 		}
 		if ($Private:Label.Length -gt 63) {
-			return [PSCustomObject]@{ IsValid = $false; Reason = "DNS name '$Name' has a label ('$($Private:Label)') longer than 63 characters ($($Private:Label.Length) characters)." }
+			return (& $Private:Fail "DNS name '$Name' has a label ('$($Private:Label)') longer than 63 characters ($($Private:Label.Length) characters).")
 		}
 
-		# One optional leading underscore for the SRV/TXT/DKIM/ACME-verification pattern (_sip, _dmarc,
-		# _domainkey, _acme-challenge, ...) - the remainder must still look like a normal label.
-		$Private:BareLabel = if ($Private:Label[0] -eq '_') { $Private:Label.Substring(1) } else { $Private:Label }
-		if ($Private:BareLabel.Length -eq 0 -or $Private:BareLabel -notmatch '^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?$') {
-			return [PSCustomObject]@{ IsValid = $false; Reason = "DNS name '$Name' has an invalid label ('$($Private:Label)') - labels must be alphanumeric with optional internal hyphens (never leading/trailing), and may start with at most one underscore." }
+		# Letters, digits, underscore and slash anywhere (_sip, _dmarc, 0/25 classless reverse zones); a hyphen only inside the label.
+		if ($Private:Label -notmatch '^[a-zA-Z0-9_/]([a-zA-Z0-9_/\-]*[a-zA-Z0-9_/])?$') {
+			return (& $Private:Fail "DNS name '$Name' has an invalid label ('$($Private:Label)') - labels may use letters, digits, underscore and slash, with hyphens only inside the label (never leading/trailing).")
 		}
 	}
 
-	return [PSCustomObject]@{ IsValid = $true; Reason = '' }
+	return [PSCustomObject]@{ IsValid = $true; Reason = ''; Message = '' }
 }

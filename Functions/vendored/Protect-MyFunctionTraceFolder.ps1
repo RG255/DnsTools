@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 87518FBC47B63453A3DF6B667E5838DC8FD713C00AB9C7BDA0D463A9255BCBFB] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Protect-MyFunctionTraceFolder.ps1 by Sync-SharedUtilities [SHA256 091BB123F627BEA64DC1280A27C2AEADEEC746EF55FE958D7CBCBB2C487ABB62] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Protect-MyFunctionTraceFolder
 {
@@ -66,6 +66,15 @@ Function Protect-MyFunctionTraceFolder
 	# -Check pass a folder with an inheritable Users allow, because the loose-SID list read as empty there).
 	$Loose = @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11')
 	$State = @{ Hidden = 0 }
+	# True when the item itself is a link or junction, including a DANGLING one (Test-Path follows the link and says false for those).
+	# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
+	Function Test-LinkItem
+	{
+		Param ([String]$Item)
+		$Found = Get-Item -LiteralPath $Item -Force -ErrorAction SilentlyContinue
+		Return [Bool]($Found -and ($Found.Attributes -band [IO.FileAttributes]::ReparsePoint))
+	}
+
 
 	# never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 	Function Get-TraceFolderProblem
@@ -74,7 +83,12 @@ Function Protect-MyFunctionTraceFolder
 		$problems = New-Object Collections.Generic.List[String]
 		If (-not (Test-Path -LiteralPath $Folder))
 		{
-			[void]$problems.Add('folder does not exist')
+			If (Test-LinkItem -Item $Folder) { [void]$problems.Add('the folder is a link whose target does not exist') } Else { [void]$problems.Add('folder does not exist') }
+			Return @($problems)
+		}
+		If (([IO.File]::GetAttributes($Folder) -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+		{
+			[void]$problems.Add('the folder is a link or junction (the ACL would be applied to its target)')
 			Return @($problems)
 		}
 		$acl = Get-Acl -LiteralPath $Folder
@@ -137,6 +151,8 @@ Function Protect-MyFunctionTraceFolder
 
 		If ($PSCmdlet.ShouldProcess($Path, 'Restrict the ACL so other local users cannot read the trace logs'))
 		{
+			If (Test-LinkItem -Item $Path)
+			{ Throw ('Refusing to change the ACL of {0}: it is a link or junction, and icacls would follow it to its target. Remove the link and run again.' -f $Path) }
 			If (-not (Test-Path -LiteralPath $Path)) { $null = New-Item -Path $Path -ItemType Directory -Force }
 			& icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(RX,WD)' '*S-1-3-0:(OI)(IO)(M)' | Out-Null
 			If ($LASTEXITCODE -ne 0) { Throw ('icacls failed on {0} (exit {1})' -f $Path, $LASTEXITCODE) }

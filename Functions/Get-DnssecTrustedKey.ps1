@@ -168,18 +168,22 @@ function Get-DnssecChildTrust
 		for ($i = 1; $i -lt $labels.Count; $i++)
 		{
 			$enclosing = ($labels[$i..($labels.Count - 1)] -join '.')
-			if (Test-DnsZoneApex -Name $enclosing -RootServers $RootServers)
+			$lookupFailed = $false
+			if (Test-DnsZoneApex -Name $enclosing -RootServers $RootServers -Cache $Cache -LookupFailed ([ref]$lookupFailed))
 			{
 				$parent = $enclosing + '.'
 				break
 			}
+			# A zone further up must not stand in for a parent that could not be looked up.
+			if ($lookupFailed)
+			{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "It could not be established whether '$enclosing' is a zone (SOA lookup failed), so the parent of '$CacheKey' is not known" -Keys @() -Ds @()}
 		}
 
 		$parentTrust = Get-DnssecTrustedKey -Zone $parent -RootServers $RootServers -Cache $Cache
 		if ($parentTrust.Status -ne 'Secure')
 		{return New-DnssecTrustResult -Status $parentTrust.Status -Reason "Parent zone '$parent' is not authenticated: $($parentTrust.Reason)" -Keys @() -Ds @()}
 
-		$dsResult = Resolve-DnsIterative -Name $Bare -Type 43 -RootServers $RootServers -Raw
+		$dsResult = Resolve-DnsIterative -Name $Bare -Type 43 -RootServers $RootServers -FromReply -Raw
 		if ($dsResult.Status -ne 'Final')
 		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "DS lookup for '$CacheKey' did not return an answer (no DS published, or lookup failed): $($dsResult.Reason)" -Keys @() -Ds @()}
 
@@ -211,7 +215,7 @@ function Get-DnssecChildTrust
 		if ($usableDs.Count -eq 0)
 		{return New-DnssecTrustResult -Status 'Insecure' -Reason "All DS records for '$CacheKey' use an unsupported algorithm or digest type (RSA/SHA-1 and DS digest type 1 are not accepted); treated as an unsigned delegation (RFC 4035 section 5.2)" -Keys @() -Ds $dsRecords}
 
-		$keyResult = Resolve-DnsIterative -Name $Bare -Type 48 -RootServers $RootServers -Raw
+		$keyResult = Resolve-DnsIterative -Name $Bare -Type 48 -RootServers $RootServers -FromReply -Raw
 		if ($keyResult.Status -ne 'Final')
 		{return New-DnssecTrustResult -Status 'Indeterminate' -Reason "DNSKEY lookup for '$CacheKey' failed: $($keyResult.Reason)" -Keys @() -Ds $dsRecords}
 

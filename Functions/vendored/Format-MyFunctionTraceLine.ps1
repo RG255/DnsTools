@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Format-MyFunctionTraceLine.ps1 by Sync-SharedUtilities [SHA256 2796B5A8020BD06093CD922F5E81ED46AAFC2540BCCA0FE4B73F5BF10F9814B1] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Format-MyFunctionTraceLine.ps1 by Sync-SharedUtilities [SHA256 1D2C9377D4F17F495AF192A70AC45D7F35DBF18435899B0CFFCAC94516F9798A] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Format-MyFunctionTraceLine
 {
@@ -78,6 +78,13 @@ Function Format-MyFunctionTraceLine
 	$Private:_module = '<none>'
 	If ($Private:_current.ScriptName -and ($Private:_current.ScriptName -match '\\Modules\\([^\\]+)\\'))
 	{ $Private:_module = $Matches[1] }
+	# A script outside Modules\ (Tailscale, UnboundDNS, ...): 'Script:<its folder>', not '<none>'.
+	ElseIf ($Private:_current.ScriptName -and (Test-Path -LiteralPath $Private:_current.ScriptName -IsValid))
+	{
+		$Private:_dir = Split-Path -Path (Split-Path -Path $Private:_current.ScriptName -Parent) -Leaf
+		If ($Private:_dir -in 'Lib', 'vendored') { $Private:_dir = Split-Path -Path (Split-Path -Path (Split-Path -Path $Private:_current.ScriptName -Parent) -Parent) -Leaf }
+		If ($Private:_dir) { $Private:_module = 'Script:{0}' -f $Private:_dir }
+	}
 
 	$Private:_line = '{0} Pid:[{1,5}] User: [{2}] Function:[{3}] Line:[{4,5}]' -f
 	(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $PID, [Environment]::UserName,

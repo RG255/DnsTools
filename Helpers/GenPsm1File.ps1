@@ -13,6 +13,9 @@ $ClassFiles = @(
 	"$ModuleRoot\Classes\Core\DnsHeader.ps1"
 	"$ModuleRoot\Classes\Core\DnsQuestion.ps1"
 
+	# Text helper used by the TXT, URI and CAA classes
+	"$ModuleRoot\Classes\Basic\DnsText.ps1"
+
 	# Basic RR types
 	"$ModuleRoot\Classes\Basic\DnsARecord.ps1"
 	"$ModuleRoot\Classes\Basic\DnsAaaaRecord.ps1"

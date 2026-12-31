@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 8DD49A6BF12D2145890FBB8D66172BA73188621F569F093DE462D4A0F5B649D5] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Invoke-FileManagement.ps1 by Sync-SharedUtilities [SHA256 2C5DAAA9F7AD4E0CEF10F7AC31C8D5308EAE678835B6819B1B321D3A812E4F48] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Invoke-FileManagement
 {
 	<#
@@ -113,12 +113,12 @@ Function Invoke-FileManagement
 			{
 				if ($Private:File.LastWriteTime.ToFileTimeUtc() -lt (Get-Date).AddDays(-$DaysOld).ToFileTimeUtc())
 				{
-					if (Test-Path -Path $Private:File.FullName)
+					if (Test-Path -LiteralPath $Private:File.FullName)
 					{
 						if ([Environment]::UserInteractive)
 						{ Write-Host ('Deleting: {0}' -f $Private:File.FullName) }
 						try
-						{ Remove-Item -Path $Private:File.FullName -ErrorAction Stop }
+						{ Remove-Item -LiteralPath $Private:File.FullName -ErrorAction Stop }
 						catch
 						{ Write-Warning ('Invoke-FileManagement: could not delete [{0}]: {1}' -f $Private:File.FullName, $_.Exception.Message)
 							Write-MyCatchAudit -Source 'Invoke-FileManagement: delete one expired file (DaysOld rule) - best-effort housekeeping, one locked/undeletable file must not stop the rest' -ErrorRecord $_
@@ -161,12 +161,12 @@ Function Invoke-FileManagement
 				$Private:DelFile = Join-Path $Private:Dir $Private:FileNames[$Private:Count - 1].Name
 				if ($Private:Date -lt (Get-Date).AddDays(-$DaysOld).ToFileTimeUtc())
 				{
-					if (Test-Path -Path $Private:DelFile)
+					if (Test-Path -LiteralPath $Private:DelFile)
 					{
 						if ([Environment]::UserInteractive)
 						{ Write-Host ('Deleting: {0}' -f $Private:DelFile) }
 						try
-						{ Remove-Item -Path $Private:DelFile -ErrorAction Stop }
+						{ Remove-Item -LiteralPath $Private:DelFile -ErrorAction Stop }
 						catch
 						{ Write-Warning ('Invoke-FileManagement: could not delete [{0}]: {1}' -f $Private:DelFile, $_.Exception.Message)
 							Write-MyCatchAudit -Source 'Invoke-FileManagement: delete one expired-and-excess file (NumberAndDays rule) - best-effort housekeeping, one locked/undeletable file must not stop the rest' -ErrorRecord $_

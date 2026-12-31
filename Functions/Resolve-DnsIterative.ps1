@@ -135,6 +135,10 @@
 		[Parameter(DontShow)]
 		[int]$Depth = 0,
 
+		# Internal: the name came from a DNS reply (alias target, zone name), so only the limits of DNS itself are checked.
+		[Parameter(DontShow)]
+		[switch]$FromReply,
+
 		[switch]$ValidateDnssec,
 
 		[Parameter(Mandatory, ParameterSetName = 'DualStackSet')]
@@ -176,12 +180,13 @@
 	# -Name; the -IPAddr/-DoT/-DoH checks here are inline since each is a single TryParse/regex test,
 	# not worth a dedicated helper function of their own.
 	if ($PSCmdlet.ParameterSetName -eq 'NameSet' -or $PSCmdlet.ParameterSetName -eq 'DualStackSet') {
-		$nameCheck = Test-DnsNameSyntax -Name $Name
+		$nameCheck = Test-DnsNameSyntax -Name $Name -FromReply:$FromReply
 		if (-not $nameCheck.IsValid) {
 			return [PSCustomObject]@{
 				QueryName = $Name
 				QueryType = $null
 				Status    = 'InvalidArgument'
+				Reason    = $nameCheck.Reason
 				Message   = $nameCheck.Reason
 			}
 		}
@@ -194,6 +199,7 @@
 				QueryName = $IPAddr
 				QueryType = $null
 				Status    = 'InvalidArgument'
+				Reason    = "The -IPAddr value '$IPAddr' is not a valid IPv4 or IPv6 address."
 				Message   = "The -IPAddr value '$IPAddr' is not a valid IPv4 or IPv6 address."
 			}
 		}
@@ -204,6 +210,7 @@
 			QueryName = $Name
 			QueryType = $null
 			Status    = 'InvalidArgument'
+			Reason    = "The -DoT value '$DoT' is not a valid hostname/IP with an optional :port (e.g. '1.1.1.1', 'dns.google:853', '[2606:4700::1]:853')."
 			Message   = "The -DoT value '$DoT' is not a valid hostname/IP with an optional :port (e.g. '1.1.1.1', 'dns.google:853', '[2606:4700::1]:853')."
 		}
 	}
@@ -213,6 +220,7 @@
 			QueryName = $Name
 			QueryType = $null
 			Status    = 'InvalidArgument'
+			Reason    = "The -DoH value '$DoH' is not a valid HTTPS URL (e.g. 'https://dns.google/dns-query')."
 			Message   = "The -DoH value '$DoH' is not a valid HTTPS URL (e.g. 'https://dns.google/dns-query')."
 		}
 	}
@@ -229,6 +237,7 @@
 			QueryName = $Name
 			QueryType = $null
 			Status    = 'InvalidArgument'
+			Reason    = "The -DoT and -DoH parameters are mutually exclusive. Specify only one."
 			Message   = "The -DoT and -DoH parameters are mutually exclusive. Specify only one."
 		}
 	}
@@ -250,11 +259,12 @@
 				QueryName = $IPAddr
 				QueryType = $null
 				Status    = 'BailOut'
+				Reason    = "Failed to convert '$IPAddr' to a reverse-DNS name: $($_.Exception.Message)"
 				Message   = "Failed to convert '$IPAddr' to a reverse-DNS name: $($_.Exception.Message)"
 			}
 		}
 		$isPtrLookup = $true
-		Write-Verbose -Message "PTR query: converted $IPAddr to $Name"
+		Write-Verbose -Message "PTR query: converted $IPAddr (read as $($parsedIp.ToString())) to $Name"
 	}
 
 	# Handle DualStack mode - query both A and AAAA and merge results
@@ -359,6 +369,7 @@
 				QueryName = $Name
 				QueryType = 'A+AAAA'
 				Status    = 'Partial'
+				Reason    = $statusMessage
 				Message   = $statusMessage
 				A         = $resultA
 				AAAA      = $resultAAAA
@@ -380,6 +391,7 @@
 				QueryName = $Name
 				QueryType = $null
 				Status    = 'InvalidArgument'
+				Reason    = "The -Type parameter is required unless -DualStack is specified. Example: -Type A (or AAAA, MX, TXT, NS, ...; press Tab after -Type to see the full list, or pass a numeric type code such as 15)."
 				Message   = "The -Type parameter is required unless -DualStack is specified. Example: -Type A (or AAAA, MX, TXT, NS, ...; press Tab after -Type to see the full list, or pass a numeric type code such as 15)."
 			}
 		}
@@ -400,6 +412,12 @@
 
 		If (1 -band ($env:MyFunctionTraceEnabled -as [Int])) { Write-MyFunctionTrace }
 
+		# Every result carries both Reason and Message.
+		if (-not $RawResult.PSObject.Properties['Reason'])
+		{$RawResult | Add-Member -NotePropertyName 'Reason' -NotePropertyValue $(if ($RawResult.PSObject.Properties['Message']) {$RawResult.Message} else {''}) -Force}
+		if (-not $RawResult.PSObject.Properties['Message'])
+		{$RawResult | Add-Member -NotePropertyName 'Message' -NotePropertyValue $RawResult.Reason -Force}
+
 		# Perform DNSSEC validation if requested and we have a response
 		$dnssecResult = $null
 		if ($ValidateDnssec -and $RawResult.Status -eq 'Final' -and $RawResult.Response) {
@@ -419,7 +437,21 @@
 			}
 			return $RawResult
 		}
-		$formatted = Format-DnsIterativeResult -Result $RawResult -QueryName $Name -QueryType $TypeDisplay
+		# A fault in the display code is reported as such; it must not fall into the per-server catch and look like a failed server.
+		try
+		{$formatted = Format-DnsIterativeResult -Result $RawResult -QueryName $Name -QueryType $TypeDisplay}
+		catch
+		{
+			Write-MyCatchAudit -Source 'Resolve-DnsIterative: the answer could not be formatted' -ErrorRecord $_
+			$text = "The answer was received but could not be formatted: $($_.Exception.Message)"
+			return [PSCustomObject]@{
+				QueryName = $Name
+				QueryType = $TypeDisplay
+				Status    = 'BailOut'
+				Reason    = $text
+				Message   = $text
+			}
+		}
 		if ($dnssecResult) {
 			# Bracket notation, not dot notation: ValidateDnssecResponse's 'Unsigned'/'Indeterminate'
 			# returns are @{ Status = ...; Details = ... } ONLY - no DnskeyRecords/DsRecords keys at
@@ -642,7 +674,7 @@
 						if (-not $selection.HasData -and $cnameRecords.Count -gt 0 -and $TypeCode -notin @(43, 46, 47, 48, 50)) {
 							Write-Verbose -Message "Following CNAME: $fqdn -> $($selection.FinalName)"
 
-							$cnameResult = Resolve-DnsIterative -name $selection.FinalName -type $TypeCode -RootServers $RootServers -Trace:$Trace -UseGlueOnly:$UseGlueOnly -Depth ($Depth + 1) -Raw
+							$cnameResult = Resolve-DnsIterative -name $selection.FinalName -type $TypeCode -RootServers $RootServers -Trace:$Trace -UseGlueOnly:$UseGlueOnly -Depth ($Depth + 1) -FromReply -Raw
 
 							if ($cnameResult.Status -eq 'Final') {
 								# Combine the CNAME chain with the final answer
@@ -677,9 +709,12 @@
 				#   - a server fault (SERVFAIL / REFUSED / FORMERR / NOTIMP): this server cannot answer, try
 				#     the next one rather than treat the reply as an answer.
 				$rcode = [int]($resp.Header.Flags -band 0x000F)
+				# The OPT record adds the upper 8 bits of the response code; any extended code (BADVERS and the like) is a server fault.
+				if ($resp.PSObject.Properties['Opt'] -and $null -ne $resp.Opt -and [int]$resp.Opt.ExtendedRcode -ne 0)
+				{$rcode = ([int]$resp.Opt.ExtendedRcode * 16) + $rcode}
 				$authNs = @($resp.Authority | Where-Object { $_.Type -eq 2 })
 				$authSoa = @($resp.Authority | Where-Object { $_.Type -eq 6 })
-				if ($rcode -in 1, 2, 4, 5) {
+				if ($rcode -in 1, 2, 4, 5 -or $rcode -ge 16) {
 					$lastServerError = "server returned RCODE $rcode (from $server)"
 					Write-Verbose -Message "Resolve-DnsIterative: $lastServerError - trying next server"
 					continue

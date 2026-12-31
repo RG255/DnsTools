@@ -67,9 +67,11 @@
 		$hashLen  = $r.ReadUInt8()
 		$nxtHash = $r.ReadBytes($hashLen)
 
-		# RFC 5155 section 3.2: only the opt-out bit is defined; SHA-1 hashes are 20 octets, owner and next alike.
+		# RFC 5155 section 8.2: a record with unknown flags is ignored. It is kept as raw data with no typed object, so no proof can use it.
 		if (($flgs -band 0xFE) -ne 0)
-		{throw "Invalid NSEC3 flags: reserved bits set (0x$($flgs.ToString('X2')))"}
+		{return $null}
+
+		# SHA-1 hashes are 20 octets, owner and next alike.
 		if ($alg -eq 1 -and $nxtHash.Length -ne 20)
 		{throw "Invalid NSEC3 next hash length $($nxtHash.Length): SHA-1 needs 20 octets"}
 		if ($alg -eq 1 -and $oHash.Length -ne 20)

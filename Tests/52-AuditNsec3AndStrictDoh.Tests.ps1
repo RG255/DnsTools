@@ -181,8 +181,11 @@ InModuleScope DnsTools {
 			$rec.Types | Should -Be @(2, 257)
 		}
 
+		It 'ignores a record with reserved flag bits: no typed object, the packet still parses (RFC 5155)' {
+			(Read-Nsec3 (ConvertTo-Rdata -Flags 2)) | Should -BeNullOrEmpty
+		}
+
 		It 'rejects <Name>' -ForEach @(
-			@{ Name = 'reserved flag bits'; Rdata = { ConvertTo-Rdata -Flags 2 }; Owner = $null; Match = '*flags*' }
 			@{ Name = 'a 19-octet next hash'; Rdata = { ConvertTo-Rdata -Next ([byte[]](@(7) * 19)) }; Owner = $null; Match = '*next hash length*' }
 			@{ Name = 'a 21-octet next hash'; Rdata = { ConvertTo-Rdata -Next ([byte[]](@(7) * 21)) }; Owner = $null; Match = '*next hash length*' }
 			@{ Name = 'an owner hash of another length'; Rdata = { ConvertTo-Rdata }; Owner = ('A' * 30) + '.example'; Match = '*owner hash length*' }

@@ -98,12 +98,27 @@
 					Write-Verbose -Message "Querying $server for $target (type $qType)"
 
 					if ($Budget.Queries -le 0)
-					{return $null}
+					{
+						if ($answers.Count -gt 0)
+						{break}
+						return $null
+					}
 					$Budget.Queries--
 
-					$query = New-DnsQueryPacket -name $target -type $qType -DoBit -NoRecursion
-					$bytes = Invoke-DnsUdpQuery -server $server -query $query
-					$resp  = ConvertFrom-DnsPacket -packet $bytes
+					# Addresses already received are kept when the second question gets no answer.
+					try
+					{
+						$query = New-DnsQueryPacket -name $target -type $qType -DoBit -NoRecursion
+						$bytes = Invoke-DnsUdpQuery -server $server -query $query
+						$resp  = ConvertFrom-DnsPacket -packet $bytes
+					}
+					catch
+					{
+						if ($answers.Count -eq 0)
+						{throw}
+						Write-MyCatchAudit -Source 'Resolve-NameserverAddress: the second address query failed - the addresses of the first one are used' -ErrorRecord $_
+						break
+					}
 
 					Write-Verbose -Message "Received response: Q=$($resp.Questions[0].Name) AUTH=$(@($resp.Authority).Count)"
 					If (2 -band ($env:MyFunctionTraceEnabled -as [Int]))

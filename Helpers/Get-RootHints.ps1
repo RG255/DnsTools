@@ -51,17 +51,9 @@ function Get-RootHintsObject
 		return $true
 	}
 
-	# --- 1. Authoritative live fetch over HTTPS --------------------------------------------------
-	$RHDataIn = $null
-	try
-	{
-		$RHDataIn = -join [char[]](Invoke-WebRequest -Uri $URI_RH -UseBasicParsing -TimeoutSec 30).Content
-	}
-	catch
-	{
-		Write-Warning -Message "Unable to obtain root hints from: [$URI_RH]"
-
-		# 2a. Trusted offline fallback: the admin-only shipped baseline.
+	# Used when the download fails or is not usable: nothing from it is kept, cached or compared.
+	$fallback = {
+		# Trusted offline fallback: the admin-only shipped baseline.
 		if (Test-Path -LiteralPath $baselineCache)
 		{
 			Write-Warning -Message "Loading root hints from trusted baseline: [$baselineCache]"
@@ -71,9 +63,9 @@ function Get-RootHintsObject
 			{Write-Warning -Message "Failed to load baseline root hints: $($_.Exception.Message)"}
 		}
 
-		# 2b. Last resort: the writable user cache, but ONLY addresses that also appear in the trusted
-		#     baseline are kept, so a poisoned cache cannot introduce new/forged root IPs. With no
-		#     trusted baseline to validate against, the user cache is unverifiable and is ignored.
+		# Last resort: the writable user cache, but ONLY addresses that also appear in the trusted
+		# baseline are kept, so a poisoned cache cannot introduce new/forged root IPs. With no
+		# trusted baseline to validate against, the user cache is unverifiable and is ignored.
 		if (Test-Path -LiteralPath $userCache)
 		{
 			$trusted = & $getTrustedSet
@@ -100,6 +92,18 @@ function Get-RootHintsObject
 
 		Write-Warning -Message 'No usable root hints available.'
 		return $null
+	}
+
+	# --- 1. Authoritative live fetch over HTTPS (10 s: a good shipped list exists, so a slow server must not hold up the first lookup) ---
+	$RHDataIn = $null
+	try
+	{
+		$RHDataIn = -join [char[]](Invoke-WebRequest -Uri $URI_RH -UseBasicParsing -TimeoutSec 10).Content
+	}
+	catch
+	{
+		Write-Warning -Message "Unable to obtain root hints from: [$URI_RH]"
+		return (& $fallback)
 	}
 
 	# Parse the root hints data
@@ -160,6 +164,28 @@ function Get-RootHintsObject
 		ForEach-Object -Process {
 			@($_.IPv4, $_.IPv6) | Where-Object -FilterScript {$_}
 		}
+
+	# A list that is too short or holds an invalid address is a failed download, not a root list.
+	$problem = $null
+	if (@($RootServers).Count -lt 10 -or @($RootServerAddresses).Count -lt 10)
+	{$problem = 'fewer than 10 root servers or 10 addresses'}
+	foreach ($rs in $RootServers)
+	{
+		foreach ($f in @(@('IPv4', 'InterNetwork'), @('IPv6', 'InterNetworkV6')))
+		{
+			$value = [string]$rs[$f[0]]
+			if (-not $value)
+			{continue}
+			$ip = $null
+			if (-not [System.Net.IPAddress]::TryParse($value, [ref]$ip) -or [string]$ip.AddressFamily -ne $f[1] -or ($f[0] -eq 'IPv4' -and $value -notmatch '^\d{1,3}(\.\d{1,3}){3}$'))
+			{$problem = "[$value] is not a valid $($f[0]) address"}
+		}
+	}
+	if ($problem)
+	{
+		Write-Warning -Message "The root hints obtained from [$URI_RH] are not usable: $problem"
+		return (& $fallback)
+	}
 
 	# Create the result object
 	$result = [pscustomobject]@{

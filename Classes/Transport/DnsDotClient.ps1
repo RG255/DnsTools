@@ -70,8 +70,9 @@
 		$this.Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 		try {
-			$tcp = New-Object -TypeName System.Net.Sockets.TcpClient
-			$pending = $tcp.BeginConnect($this.Server, $this.Port, $null, $null)
+			$target = New-DnsTcpClient -Server $this.Server
+			$tcp = $target.Client
+			$pending = $tcp.BeginConnect($target.Address, $this.Port, $null, $null)
 			if (-not $pending.AsyncWaitHandle.WaitOne($this.TimeoutMs))
 			{throw "connect to $($this.Server):$($this.Port) timed out after $($this.TimeoutMs) ms"}
 			$tcp.EndConnect($pending)

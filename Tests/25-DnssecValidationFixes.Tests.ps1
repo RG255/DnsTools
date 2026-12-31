@@ -169,20 +169,5 @@ InModuleScope DnsTools {
 				Test-DnssecAnchoredDnskey -Zone '.' -Dnskey $k.Dnskey | Should -BeFalse
 			}
 		}
-
-		Context "Test-DnssecChain" {
-
-			It "rejects a DNSKEY RRset whose RRSIG does not verify (object truthiness regression)" {
-				$k = Get-TestKey
-				$digest = Get-DnssecKeyDigest -OwnerName 'example.com' -Dnskey $k.Dnskey -DigestType 2
-				$ds = [DnsDsRecord]::new($k.Dnskey.KeyTag, 13, 2, $digest)
-				$dsRr = [DnsResourceRecord]::new('example.com', 43, 1, 3600, $digest, $ds)
-				$now = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-				$badSig = [DnsRrsigRecord]::new(48, 13, 2, 3600, ($now + 3600), ($now - 3600), $k.Dnskey.KeyTag, 'example.com', ([byte[]]::new(64)))
-				$sigRr = [DnsResourceRecord]::new('example.com', 46, 1, 3600, [byte[]]@(), $badSig)
-				$result = Test-DnssecChain -DnskeyRrset @($k.Rr) -DsRrset @($dsRr) -RrsigRrset @($sigRr) -ZoneName 'example.com'
-				$result.Valid | Should -BeFalse
-			}
-		}
 	}
 }

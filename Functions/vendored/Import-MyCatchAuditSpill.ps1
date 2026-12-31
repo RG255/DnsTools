@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Import-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 EF2571D4C9C8A1AE1282A3AF411447C2609389774EAF656E6A1871E042820448] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Import-MyCatchAuditSpill.ps1 by Sync-SharedUtilities [SHA256 41CCF3977ED59FDEF42D4DCF608F4E93C7484CCCFAC20DA6570FCD3A36ECAD8E] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Import-MyCatchAuditSpill
 {
@@ -69,7 +69,8 @@ Function Import-MyCatchAuditSpill
 			If (-not $CanLock) { $Probes += @((Join-Path -Path $SpillRoot -ChildPath 'Imported'), (Join-Path -Path $SpillRoot -ChildPath 'Rejected')) }
 			ForEach ($Probe in $Probes)
 			{
-				If ((Test-Path -LiteralPath $Probe) -and ((Get-Item -LiteralPath $Probe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+				$ProbeItem = Get-Item -LiteralPath $Probe -Force -ErrorAction SilentlyContinue   # the item itself: a dangling link counts too
+				If ($ProbeItem -and ($ProbeItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 				{ $Problems.Add(('{0} is a link (junction or symbolic link)' -f $Probe)) }
 			}
 			If ($CanLock)

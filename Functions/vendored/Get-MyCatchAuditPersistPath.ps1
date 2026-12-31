@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 F11AA1205ABDF3C07C0C52647549B2D086EA109B90CC8B60B437D0C4136713E5] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditPersistPath.ps1 by Sync-SharedUtilities [SHA256 7F329E94FA5AC997156E0C396B2ED5F151860E73AE6EC4FEC8911FA7044F63F2] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditPersistPath
 {
@@ -53,7 +53,7 @@ Function Get-MyCatchAuditPersistPath
 	# The folder must be a plain directory (see Get-MyFunctionTracePath): a link or junction is refused by returning a path with an
 	# illegal character in its folder part, so a write fails like a missing folder does and nothing goes through the link.
 	# Process-wide state (initialised here so callers under Set-StrictMode never read an unset variable).
-	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value } }
+	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value -WhatIf:$false -Confirm:$false } }
 	# (.NET attribute reads: they describe the link itself, never follow it, and do not depend on cmdlets.)
 	$Private:_attr = $null
 	Try { $Private:_attr = [System.IO.File]::GetAttributes($Private:_folder) }
@@ -61,7 +61,7 @@ Function Get-MyCatchAuditPersistPath
 	Catch { $Private:_attr = $null }
 	If ($null -eq $Private:_attr)
 	{
-		Try { $null = New-Item -Path $Private:_folder -ItemType Directory -Force -ErrorAction Stop }
+		Try { $null = New-Item -Path $Private:_folder -ItemType Directory -Force -WhatIf:$false -Confirm:$false -ErrorAction Stop }
 		# SILENT-OK: best-effort folder creation, deliberately NOT routed through Write-MyCatchAudit -
 		# see this function's own .DESCRIPTION for the full reasoning (every caller already handles a
 		# still-missing folder correctly on its own; nothing is lost by staying silent here).

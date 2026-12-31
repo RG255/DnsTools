@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Get-MyAclFinding.ps1 by Sync-SharedUtilities [SHA256 DF5A03A66C6B9B360C2248943D0D5A8C85C9E875F1AE48556DC172ABE8D35F26] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\FunctionsWindows\Get-MyAclFinding.ps1 by Sync-SharedUtilities [SHA256 D9212B42C5B70BB01D31335455A653683D47A7C581AB3424416A52599D176972] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 Function Get-MyAclFinding
 {
 	<#
@@ -14,7 +14,7 @@ Function Get-MyAclFinding
 		are a finding. Rules behind that:
 		  - Scope 'Self' ignores inherit-only entries (they never apply to the item itself); 'SelfAndChildren' counts them
 		    (the folder's future content matters).
-		  - A Deny entry of the SAME SID removes its rights from that SID's Allow entries; a Deny of another SID never does.
+		  - A Deny entry of the SAME SID removes its rights from that SID's Allow entries, but only when it is EXPLICIT (not inherited) and applies to the item itself (not inherit-only), because Windows applies an explicit Allow before an inherited Deny; a Deny of another SID never does.
 		  - Generic rights are expanded first (Expand-MyFileRight).
 		  - The owner can always rewrite the ACL. OwnerPolicy 'Trusted' demands a trusted owner; 'Effective' treats the owner
 		    as a principal whose rights are the OWNER RIGHTS entry (S-1-3-4), or ReadControl + WriteDac when there is none;
@@ -122,7 +122,7 @@ Function Get-MyAclFinding
 			$InheritOnly = [Bool]($Rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly)
 			If ($Scope -eq 'Self' -and $InheritOnly) { Continue }
 			$Bits = [Int64](Expand-MyFileRight -Value ([Int64][Int32]$Rule.FileSystemRights))
-			If ($Rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { $Deny[$SidText] = ([Int64]$Deny[$SidText]) -bor $Bits; Continue }
+			If ($Rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Deny) { If (-not [Bool]$Rule.IsInherited -and -not $InheritOnly) { $Deny[$SidText] = ([Int64]$Deny[$SidText]) -bor $Bits }; Continue }   # Windows applies an explicit Allow before an inherited Deny: only an explicit Deny on the item itself cancels rights
 			$Rows.Add([PSCustomObject]@{ Sid = $SidText; Rights = $Bits; ObjectInherit = [Bool]($Rule.InheritanceFlags -band [System.Security.AccessControl.InheritanceFlags]::ObjectInherit) })
 		}
 

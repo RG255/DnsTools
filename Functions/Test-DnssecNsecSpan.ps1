@@ -6,7 +6,7 @@
 
 		.DESCRIPTION
 		Added in 0.8 (shared by Test-DnssecNegativeResponse and Test-DnssecWildcardProof). "Covers" means strictly between
-		the owner and the next name; the last NSEC of a zone wraps round to the apex, and a single-record zone covers every
+		the owner and the next name (and never when the next name is below the tested name: that name exists); the last NSEC of a zone wraps round to the apex, and a single-record zone covers every
 		name except its own.
 
 		.PARAMETER Record
@@ -34,6 +34,10 @@
 	$target = $Name.Trim().TrimEnd('.').ToLower()
 	$owner = $Record.Name.TrimEnd('.').ToLower()
 	$next = $Record.RDataObject.NextDomainName.TrimEnd('.').ToLower()
+
+	# A next name below the tested name proves the name exists (an empty non-terminal), so the record denies nothing about it.
+	if ($next -ne '' -and (Test-DnsNameBelow -Name $next -Ancestor $target))
+	{return $false}
 
 	if ((Compare-DnsCanonicalName -A $owner -B $next) -lt 0)
 	{return ((Compare-DnsCanonicalName -A $owner -B $target) -lt 0 -and (Compare-DnsCanonicalName -A $target -B $next) -lt 0)}

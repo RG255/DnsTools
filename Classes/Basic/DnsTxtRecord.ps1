@@ -14,7 +14,7 @@
 		{
 			$len   = $r.ReadUInt8()
 			$bytes = $r.ReadBytes($len)
-			$null     = $strs.Add([System.Text.Encoding]::ASCII.GetString($bytes))
+			$null     = $strs.Add([DnsText]::Decode($bytes))
 		}
 
 		return [DnsTxtRecord]::new($strs.ToArray())
@@ -25,7 +25,7 @@
 		$w = [DnsBinaryWriter]::new()
 		foreach ($s in $this.Strings)
 		{
-			$bytes = [System.Text.Encoding]::ASCII.GetBytes($s)
+			$bytes = [DnsText]::Encode($s)
 			$w.WriteUInt8([byte]$bytes.Length)
 			$w.WriteBytes($bytes)
 		}

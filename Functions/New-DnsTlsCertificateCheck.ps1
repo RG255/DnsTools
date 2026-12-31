@@ -160,6 +160,11 @@ namespace DnsToolsNative09
 					own.ChainPolicy.RevocationMode = X509RevocationMode.Online;
 					own.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 					own.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
+					// The intermediates that the server sent: without them Windows would have to download them, which can fail.
+					if (chain != null)
+					{
+						foreach (X509ChainElement e in chain.ChainElements) { own.ChainPolicy.ExtraStore.Add(e.Certificate); }
+					}
 					bool built = own.Build(new X509Certificate2(certificate));
 					if (!built) { errors = SslPolicyErrors.RemoteCertificateChainErrors; }
 					chain = own;

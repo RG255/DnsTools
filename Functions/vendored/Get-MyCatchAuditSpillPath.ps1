@@ -1,4 +1,4 @@
-﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 85E9CB837B67F67B6307FE9E3C20BF5B28C91305B2FFBE050313A9BF646728CF] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
+﻿# VENDORED from CommonScripts\0.2\Functions\Get-MyCatchAuditSpillPath.ps1 by Sync-SharedUtilities [SHA256 5381D09484C5EF32EF10B49C5C024F943D8D1B97A75BA9711E43BD546A2AA5BE] - DO NOT EDIT (edit the master; Deploy-Modules re-syncs).
 # never traced: trace/catch-audit facility itself, a stamp could recurse into the trace writer
 Function Get-MyCatchAuditSpillPath
 {
@@ -49,7 +49,7 @@ Function Get-MyCatchAuditSpillPath
 	# with an illegal character in its folder part, so a write fails like a missing folder and nothing goes through the link.
 	$Unsafe = $false
 	# Process-wide state (initialised here so callers under Set-StrictMode never read an unset variable).
-	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value } }
+	ForEach ($Private:_v in @{ MyLogFolderTrusted = @{}; MyLogFolderRefused = $false; MyLogFolderTestHook = $null; MyLogIsElevated = $null }.GetEnumerator()) { If (-not (Test-Path -LiteralPath ('Variable:\Script:' + $Private:_v.Key))) { Set-Variable -Name $Private:_v.Key -Scope Script -Value $Private:_v.Value -WhatIf:$false -Confirm:$false } }
 	ForEach ($Dir in $Parent, $Folder)
 	{
 		# .NET attribute reads describe the link itself and never follow it.
@@ -59,7 +59,7 @@ Function Get-MyCatchAuditSpillPath
 		Catch { $Attr = $null }
 		If ($null -eq $Attr -and -not $NoCreate)
 		{
-			Try { $null = New-Item -Path $Dir -ItemType Directory -Force -ErrorAction Stop }
+			Try { $null = New-Item -Path $Dir -ItemType Directory -Force -WhatIf:$false -Confirm:$false -ErrorAction Stop }
 			# SILENT-OK: best-effort folder creation inside Write-MyCatchAudit's failure path - cannot call
 			# Write-MyCatchAudit from here (recursion); a still-missing folder just makes the spill write fail, which
 			# the caller handles by falling back to the in-memory queue.

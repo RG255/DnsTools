@@ -18,11 +18,11 @@
 		$flgs    = $r.ReadUInt8()
 		$tgLen   = $r.ReadUInt8()
 		$tgBytes    = $r.ReadBytes($tgLen)
-		$tg      = [System.Text.Encoding]::ASCII.GetString($tgBytes)
+		$tg      = [DnsText]::Decode($tgBytes)
 
 		$remaining   = $endPos - $r.Position
 		$valueBytes  = $r.ReadBytes($remaining)
-		$val    = [System.Text.Encoding]::UTF8.GetString($valueBytes)
+		$val    = [DnsText]::Decode($valueBytes)
 
 		return [DnsCaaRecord]::new($flgs, $tg, $val)
 	}
@@ -32,11 +32,11 @@
 		$w = [DnsBinaryWriter]::new()
 		$w.WriteUInt8($this.Flags)
 
-		$tgBytes = [System.Text.Encoding]::ASCII.GetBytes($this.Tag)
+		$tgBytes = [DnsText]::Encode($this.Tag)
 		$w.WriteUInt8([byte]$tgBytes.Length)
 		$w.WriteBytes($tgBytes)
 
-		$valueBytes = [System.Text.Encoding]::UTF8.GetBytes($this.Value)
+		$valueBytes = [DnsText]::Encode($this.Value)
 		$w.WriteBytes($valueBytes)
 
 		return $w.ToArray()
